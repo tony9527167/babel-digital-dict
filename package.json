@@ -1,0 +1,10 @@
+{
+  "name": "digital-dict-dev",
+  "private": true,
+  "scripts": {
+    "spellcheck": "cspell --no-progress"
+  },
+  "devDependencies": {
+    "cspell": "10.5.2"
+  }
+}

@@ -1,0 +1,23 @@
+# cspell
+/node_modules/
+
+# ESP-IDF
+/build/
+/sdkconfig
+/sdkconfig.old
+/managed_components/
+
+# Build logs
+*.log
+
+# IDE
+!.vscode/
+
+# Temporary files
+.DS_Store
+*.swp
+*.bak
+*~
+TODO.*
+
+.issues/

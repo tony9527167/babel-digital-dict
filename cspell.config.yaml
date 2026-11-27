@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json
+
+# The version of the configuration file format.
+version: "0.2"
+# The locale to use when spell checking. (e.g., en, en-GB, de-DE
+language: en
+
+useGitignore: true
+
+dictionaries:
+  - cpp
+  - miscellaneous
+  - ee
+  - esp
+dictionaryDefinitions:
+  - name: miscellaneous
+    path: ./dictionaries/miscellaneous.dic
+  - name: ee
+    path: ./dictionaries/ee.dic
+  - name: esp
+    path: ./dictionaries/esp.dic
+
+ignorePaths:
+  - cspell.config.yaml
+  - package-lock.json
+  - dictionaries/**
+  # C/C++ custom macros
+  - "sdkconfig.defaults"
+  # Build scripts
+  - "**/CMakeLists.txt"
+  # ESP-IDF
+  - "**/managed_components/**"
+  # Third-party drivers or examples
+  - "**/third_party/**"
+
+overrides:
+  - filename: "**/**"
+    words:
+      - Werror
+      - Wextra
+
+# Keep the same file set locally and in CI, including dotfiles.
+files:
+  - "**/*.{c,h,md,json,yaml,yml}"
+  - ".github/**/*.{yml,yaml}"
+  - ".issues/**/*.md"
+  - ".vscode/*.json"

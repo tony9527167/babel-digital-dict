@@ -1,0 +1,14 @@
+# LED control
+LEDC
+LOGE
+LOGW
+LOGI
+LOGD
+LOGV
+quadwp
+quadhd
+netif
+menuconfig
+SOFTAP
+APSTA
+gdbtarget

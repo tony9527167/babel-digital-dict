@@ -1,0 +1,15 @@
+{
+  "configurations": [
+    {
+      "name": "ESP-IDF",
+      "compileCommands": "${workspaceFolder}/build/compile_commands.json",
+      "includePath": [
+        "${workspaceFolder}/main",
+        "${workspaceFolder}/build/config"
+      ],
+      "cStandard": "gnu23",
+      "cppStandard": "gnu++23"
+    }
+  ],
+  "version": 4
+}
