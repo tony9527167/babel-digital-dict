@@ -36,12 +36,12 @@ source "$HOME/.espressif/tools/activate_idf_v6.1.sh"
 idf.py set-target esp32s3
 idf.py build
 
-# Find out the port name, it is `/dev/cu.usbserial-140` on my environemnt.
+# Find out the port name, it is `/dev/cu.usbmodem1101` on my environemnt.
 ls -l /dev/|grep cu
 
 
-idf.py -p /dev/cu.usbserial-140 flash
-idf.py -p /dev/cu.usbserial-140 monitor
+idf.py -p /dev/cu.usbmodem1101 flash
+idf.py -p /dev/cu.usbmodem1101 monitor
 ```
 
 ### Language standard
@@ -52,7 +52,8 @@ code in hardware adapters, and pin the ESP-IDF version in CI for reproducible bu
 
 ## Design
 
-Only two modes. No date, time, network or other features. Keep it simple.
+Three screens: IDLE, LOOKUP and entry DETAIL. No date, time, network or other features.
+All screens use a white background and black text.
 
 - **IDLE:** display `Practice makes perfect.` centered in a large font.
   Show `USB MODE` or `BATTERY MODE` and battery capacity at the top left:
@@ -61,6 +62,11 @@ Only two modes. No date, time, network or other features. Keep it simple.
 - **LOOKUP:** any `a-z` key enters lookup. Treat all letter input as lowercase.
   List words matching the input prefix, or display `no found`. Start with 10 hardcoded demo words; load
   dictionary data from an external SD card later.
+  Show each word and its meaning on the same row in a larger font. Long rows
+  end with `...`; the list scrolls to keep the selected row visible.
+- **DETAIL:** press EN (ENTER) on a match. Show the word first, its meaning
+  second, and an example sentence third. Long detail fields wrap to fit.
+  BACK returns to the list with the query and selection preserved.
 
 ### Keypad
 
@@ -76,3 +82,25 @@ SHIFT SYSTEM CLEAR REVERSED SPACE REVERSED LEFT UP DOWN RIGHT
 - BACK: delete one character backward.
 - CLEAR: empty input.
 - UP / DOWN: move the cursor in the word list.
+- EN (ENTER): open the selected entry details.
+- BACK in DETAIL: return to the word list.
+
+### Keypad 5×10 wiring
+
+The 5×10 keypad uses a **PCF8575 I/O expansion board** at I2C address `0x20`.
+
+| PCF8575 board | ESP32-S3 |
+| ------------- | -------- |
+| VCC           | 3V3      |
+| GND           | GND      |
+| SDA           | SDA      |
+| SCL           | SCL      |
+
+Keep I2C pull-ups at 3.3 V. Connect the keypad to the PCF8575 pins in this order:
+
+| Keypad       | PCF8575 bits                      |
+| ------------ | --------------------------------- |
+| Rows 1–5     | 0, 1, 2, 3, 4                     |
+| Columns 1–10 | 5, 6, 7, 14, 13, 12, 11, 10, 9, 8 |
+
+Leave bit 15 unconnected.

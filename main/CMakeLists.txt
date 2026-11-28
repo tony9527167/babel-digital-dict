@@ -9,7 +9,11 @@ idf_component_register(
 
     INCLUDE_DIRS "."
 
-    REQUIRES esp_timer
+    REQUIRES
+    esp_timer
+    esp_driver_i2c
+    esp_adc
+    u8g2_st7305
 )
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY C_STANDARD 23)

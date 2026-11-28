@@ -7,6 +7,7 @@ enum { DICTIONARY_DEMO_COUNT = 10 };
 typedef struct {
   const char* word;
   const char* meaning;
+  const char* example;
 } dictionary_entry_t;
 
 // Returns all prefix matches up to capacity. Entries have static lifetime.

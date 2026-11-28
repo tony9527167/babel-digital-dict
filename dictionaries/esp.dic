@@ -12,3 +12,6 @@ menuconfig
 SOFTAP
 APSTA
 gdbtarget
+atten
+helv
+usbmodem

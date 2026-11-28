@@ -1,0 +1,33 @@
+menu "Digital dictionary board bring-up"
+
+choice DICT_POWER_SOURCE
+    prompt "Known test power source (manual; no automatic detection)"
+    default DICT_POWER_UNKNOWN
+config DICT_POWER_UNKNOWN
+    bool "Unknown"
+config DICT_POWER_USB
+    bool "USB"
+config DICT_POWER_BATTERY
+    bool "Battery only"
+endchoice
+
+choice DICT_BATTERY_PRESENCE
+    prompt "Installed battery (manual; no presence sensor)"
+    default DICT_BATTERY_UNKNOWN
+config DICT_BATTERY_UNKNOWN
+    bool "Unknown"
+config DICT_BATTERY_PRESENT
+    bool "Installed"
+config DICT_BATTERY_ABSENT
+    bool "Not installed"
+endchoice
+
+config DICT_ESTIMATE_CAPACITY
+    bool "Show approximate voltage-based battery percentage"
+    depends on DICT_BATTERY_PRESENT
+    default n
+    help
+        Uses the vendor demo's linear 3.0-4.12 V curve. This is an
+        estimate, especially while charging, not a calibrated fuel gauge.
+
+endmenu

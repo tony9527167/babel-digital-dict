@@ -17,7 +17,7 @@ enum {
   KEY_QUEUE_CAPACITY = 16,
 };
 
-typedef enum { APP_MODE_IDLE, APP_MODE_LOOKUP } app_mode_t;
+typedef enum { APP_MODE_IDLE, APP_MODE_LOOKUP, APP_MODE_DETAIL } app_mode_t;
 
 typedef struct {
   app_mode_t mode;
@@ -25,6 +25,23 @@ typedef struct {
   size_t length;
   size_t selected;
 } app_state_t;
+
+static bool append_letter(app_state_t* state, char letter) {
+  // Normalize letter events before validating or storing the query.
+  if (letter >= 'A' && letter <= 'Z') {
+    letter += 'a' - 'A';
+  }
+
+  if (letter < 'a' || letter > 'z' || state->length == sizeof(state->query) - 1) {
+    return false;
+  }
+
+  state->query[state->length++] = letter;
+  state->query[state->length] = '\0';
+  state->mode = APP_MODE_LOOKUP;
+  state->selected = 0;
+  return true;
+}
 
 // Return true only when the event changes visible state.
 static bool handle_key(app_state_t* state, const key_event_t* event) {
@@ -37,22 +54,26 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     return true;
   }
 
-  if (event->kind == KEY_LETTER) {
-    char letter = event->letter;
-    // Normalize letter events before validating or storing the query.
-    if (letter >= 'A' && letter <= 'Z') {
-      letter += 'a' - 'A';
+  if (state->mode == APP_MODE_DETAIL) {
+    if (event->kind == KEY_BACK) {
+      state->mode = APP_MODE_LOOKUP;
+      return true;
     }
+    return false;
+  }
 
-    if (letter < 'a' || letter > 'z' || state->length == sizeof(state->query) - 1) {
+  if (event->kind == KEY_ENTER && state->mode == APP_MODE_LOOKUP) {
+    const dictionary_entry_t* matches[DICTIONARY_DEMO_COUNT];
+    const size_t count = dictionary_lookup(state->query, matches, DICTIONARY_DEMO_COUNT);
+    if (state->selected >= count) {
       return false;
     }
-
-    state->query[state->length++] = letter;
-    state->query[state->length] = '\0';
-    state->mode = APP_MODE_LOOKUP;
-    state->selected = 0;
+    state->mode = APP_MODE_DETAIL;
     return true;
+  }
+
+  if (event->kind == KEY_LETTER) {
+    return append_letter(state, event->letter);
   }
 
   if (state->mode == APP_MODE_IDLE) {
@@ -107,6 +128,10 @@ static void render(const app_state_t* state, const power_status_t* power) {
 
   const dictionary_entry_t* matches[DICTIONARY_DEMO_COUNT];
   const size_t count = dictionary_lookup(state->query, matches, DICTIONARY_DEMO_COUNT);
+  if (state->mode == APP_MODE_DETAIL && state->selected < count) {
+    display_detail(matches[state->selected]);
+    return;
+  }
   display_lookup(state->query, matches, count, state->selected);
 }
 
