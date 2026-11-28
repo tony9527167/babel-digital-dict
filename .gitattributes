@@ -1,2 +1,5 @@
 /build export-ignore
 /build/** -diff linguist-generated=true
+
+/datasheets export-ignore
+/datasheets/** -diff linguist-generated=true
