@@ -9,6 +9,8 @@
 static u8g2_st7305_t panel;
 static u8g2_t* screen;
 
+#define ROTATE_SCREEN_180_DEGREES 1
+
 static const char* power_source_label(power_source_t source) {
   switch (source) {
     case POWER_USB:
@@ -23,7 +25,12 @@ static const char* power_source_label(power_source_t source) {
 esp_err_t display_init(void) {
   // Use the vendored Waveshare driver in place, retaining its Apache-2.0 license
   // and U8g2's license alongside their original sources.
-  const u8g2_st7305_config_t config = u8g2_st7305_default_config();
+  u8g2_st7305_config_t config = u8g2_st7305_default_config();
+
+#if ROTATE_SCREEN_180_DEGREES
+  config.rotation = U8G2_R3;
+#endif
+
   const esp_err_t result = u8g2_st7305_init(&panel, &config);
   if (result != ESP_OK) {
     return result;
