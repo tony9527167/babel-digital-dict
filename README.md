@@ -104,3 +104,7 @@ Keep I2C pull-ups at 3.3 V. Connect the keypad to the PCF8575 pins in this order
 | Columns 1–10 | 5, 6, 7, 14, 13, 12, 11, 10, 9, 8 |
 
 Leave bit 15 unconnected.
+
+## LICENSE
+
+MIT License. See [LICENSE](LICENSE).
