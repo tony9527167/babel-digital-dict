@@ -59,6 +59,11 @@ All screens use a white background and black text.
   Show `USB MODE` or `BATTERY MODE` and battery capacity at the top left:
   `1%`–`100%`, or `-` for USB power without a battery. Refresh power information
   every minute by default, configured by a constant.
+  Battery capacity is estimated automatically from the ADC voltage using the
+  vendor demo's linear 3.0–4.12 V curve, clamped to 1%–100%. No manual enable
+  setting is required. Invalid readings show `?`; an explicit "Not installed"
+  battery setting suppresses the estimate. Charging can affect its accuracy.
+  Power source selection remains manual; it does not affect capacity estimation.
 - **LOOKUP:** any `a-z` key enters lookup. Treat all letter input as lowercase.
   List words matching the input prefix, or display `no found`. Start with 10 hardcoded demo words; load
   dictionary data from an external SD card later.

@@ -104,7 +104,7 @@ void display_idle(const power_status_t* power) {
   char capacity[8] = "?";
   if (power->source == POWER_USB && power->battery_presence_known && !power->battery_present) {
     snprintf(capacity, sizeof(capacity), "-");
-  } else if (power->battery_presence_known && power->battery_present && power->capacity_percent >= 1 && power->capacity_percent <= 100) {
+  } else if (power->capacity_percent >= 0) {
     snprintf(capacity, sizeof(capacity), "%d%%", power->capacity_percent);
   }
 

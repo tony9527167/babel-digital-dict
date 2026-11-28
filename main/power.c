@@ -9,6 +9,15 @@
 static adc_oneshot_unit_handle_t adc;
 static adc_cali_handle_t calibration;
 
+static const unsigned BATTERY_SAMPLE_COUNT = 16;
+static const int BATTERY_DIVIDER_RATIO = 3;
+static const int BATTERY_MIN_VALID_MV = 2500;
+static const int BATTERY_MAX_VALID_MV = 4300;
+static const int BATTERY_EMPTY_MV = 3000;
+static const int BATTERY_FULL_MV = 4120;
+static const int BATTERY_MIN_PERCENT = 1;
+static const int BATTERY_FULL_PERCENT = 100;
+
 static esp_err_t initialize_adc(void) {
   if (adc != NULL && calibration != NULL) {
     return ESP_OK;
@@ -39,7 +48,7 @@ static esp_err_t read_battery_mv(int* battery_mv) {
   }
 
   int total_mv = 0;
-  for (unsigned i = 0; i < 16; ++i) {
+  for (unsigned i = 0; i < BATTERY_SAMPLE_COUNT; ++i) {
     int raw;
     result = adc_oneshot_read(adc, ADC_CHANNEL_3, &raw);
     if (result != ESP_OK) {
@@ -53,7 +62,7 @@ static esp_err_t read_battery_mv(int* battery_mv) {
     total_mv += millivolts;
   }
   // GPIO4 / ADC1_CH3: 200k upper + 100k lower divider, per schematic.
-  *battery_mv = total_mv * 3 / 16;
+  *battery_mv = total_mv * BATTERY_DIVIDER_RATIO / (int)BATTERY_SAMPLE_COUNT;
   return ESP_OK;
 }
 
@@ -79,17 +88,18 @@ power_status_t power_read(void) {
     ESP_LOGW("power", "Battery ADC unavailable: %s", esp_err_to_name(result));
     return status;
   }
-  ESP_LOGI("power", "BAT_ADC: %d mV (battery presence and source are manual settings)", battery_mv);
-#if CONFIG_DICT_ESTIMATE_CAPACITY
-  if (battery_mv >= 2500 && battery_mv <= 4300) {
-    int percent = (battery_mv - 3000) * 100 / 1120;
-    if (percent < 1) {
-      percent = 1;
-    } else if (percent > 100) {
-      percent = 100;
+  ESP_LOGI("power", "BAT_ADC: %d mV (voltage-based capacity estimate)", battery_mv);
+  if (status.battery_presence_known && !status.battery_present) {
+    return status;
+  }
+  if (battery_mv >= BATTERY_MIN_VALID_MV && battery_mv <= BATTERY_MAX_VALID_MV) {
+    int percent = (battery_mv - BATTERY_EMPTY_MV) * BATTERY_FULL_PERCENT / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
+    if (percent < BATTERY_MIN_PERCENT) {
+      percent = BATTERY_MIN_PERCENT;
+    } else if (percent > BATTERY_FULL_PERCENT) {
+      percent = BATTERY_FULL_PERCENT;
     }
     status.capacity_percent = percent;
   }
-#endif
   return status;
 }
