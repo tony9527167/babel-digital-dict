@@ -18,7 +18,7 @@ static const char* power_source_label(power_source_t source) {
     case POWER_BATTERY:
       return "BATTERY MODE";
     default:
-      return "POWER UNKNOWN";
+      return "POWER";
   }
 }
 
