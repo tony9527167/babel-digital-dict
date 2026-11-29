@@ -52,10 +52,16 @@ size**, and **Custom partition table CSV** with `partitions.csv` under
 **Partition Table** in `idf.py menuconfig`. Fresh configurations use these defaults.
 
 Lookup starts after three characters and returns up to ten unique prefix
-results. Each word shows up to three senses with abbreviated parts of speech.
-Details show the first sense's English definition and first example. Long fields
-may be shortened. All senses in details, IPA, translated text, and detail paging
-still need UI support.
+results. Each word previews the first definition in up to three part-of-speech
+groups, using at most two lines per group; `...` marks additional groups.
+Each bold headword occupies its own line; the selected word has white text on black.
+Regular Helvetica 14 part-of-speech labels are indented two spaces beneath it;
+wrapped definitions align with the first definition character.
+Details show the bold headword and IPA on one line, separated by `|`.
+The header and footer stay fixed while UP/DOWN scrolls definitions and examples;
+LEFT/RIGHT scrolls by a page. Definitions in the first part-of-speech group wrap fully; later
+groups use at most two lines per definition. Examples wrap fully in bold.
+Translated text still needs UI support.
 
 ## Build and flash
 

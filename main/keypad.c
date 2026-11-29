@@ -53,6 +53,12 @@ static void enqueue_key(unsigned key) {
       case 42:
         event.kind = KEY_CLEAR;
         break;
+      case 46:
+        event.kind = KEY_LEFT;
+        break;
+      case 49:
+        event.kind = KEY_RIGHT;
+        break;
       case 47:
         event.kind = KEY_UP;
         break;

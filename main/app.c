@@ -10,6 +10,8 @@
 
 static const int64_t POWER_REFRESH_INTERVAL_US = 60LL * 1000000;  // 1 minute
 
+static const int64_t CURSOR_BLINK_INTERVAL_US = 500000;  // 500 ms per phase
+
 enum {
   // User could input up to 31 characters (plus null terminator).
   QUERY_CAPACITY = 32,
@@ -24,6 +26,11 @@ typedef struct {
   char query[QUERY_CAPACITY];
   size_t length;
   size_t selected;
+  size_t lookup_first;
+  bool cursor_visible;
+  int64_t next_cursor_blink;
+  int detail_scroll;
+  int detail_max_scroll;
 } app_state_t;
 
 static bool append_letter(app_state_t* state, char letter) {
@@ -40,6 +47,44 @@ static bool append_letter(app_state_t* state, char letter) {
   state->query[state->length] = '\0';
   state->mode = APP_MODE_LOOKUP;
   state->selected = 0;
+  state->lookup_first = 0;
+  return true;
+}
+
+static size_t lookup_matches(const app_state_t* state, const dictionary_entry_t** matches) {
+  if (state->length < DICTIONARY_MIN_QUERY_LENGTH) {
+    return 0;
+  }
+  return dictionary_lookup(state->query, matches, DICTIONARY_MATCH_CAPACITY);
+}
+
+static bool handle_detail_key(app_state_t* state, const key_event_t* event) {
+  if (event->kind == KEY_BACK) {
+    state->mode = APP_MODE_LOOKUP;
+    return true;
+  }
+  int step = 0;
+  switch (event->kind) {
+    case KEY_UP:
+      step = -22;
+      break;
+    case KEY_DOWN:
+      step = 22;
+      break;
+    case KEY_LEFT:
+      step = -display_detail_page_height();
+      break;
+    case KEY_RIGHT:
+      step = display_detail_page_height();
+      break;
+    default:
+      return false;
+  }
+  int scroll = state->detail_scroll + step;
+  if (scroll < 0) scroll = 0;
+  if (scroll > state->detail_max_scroll) scroll = state->detail_max_scroll;
+  if (scroll == state->detail_scroll) return false;
+  state->detail_scroll = scroll;
   return true;
 }
 
@@ -55,19 +100,17 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
   }
 
   if (state->mode == APP_MODE_DETAIL) {
-    if (event->kind == KEY_BACK) {
-      state->mode = APP_MODE_LOOKUP;
-      return true;
-    }
-    return false;
+    return handle_detail_key(state, event);
   }
 
   if (event->kind == KEY_ENTER && state->mode == APP_MODE_LOOKUP) {
-    const dictionary_entry_t* matches[DICTIONARY_DEMO_COUNT];
-    const size_t count = dictionary_lookup(state->query, matches, DICTIONARY_DEMO_COUNT);
+    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+    const size_t count = lookup_matches(state, matches);
     if (state->selected >= count) {
       return false;
     }
+    state->detail_scroll = 0;
+    state->detail_max_scroll = display_detail_max_scroll(matches[state->selected]);
     state->mode = APP_MODE_DETAIL;
     return true;
   }
@@ -83,6 +126,7 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
   if (event->kind == KEY_BACK && state->length > 0) {
     state->query[--state->length] = '\0';
     state->selected = 0;
+    state->lookup_first = 0;
     return true;
   }
 
@@ -90,6 +134,7 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     state->length = 0;
     state->query[0] = '\0';
     state->selected = 0;
+    state->lookup_first = 0;
     return true;
   }
 
@@ -98,9 +143,19 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     return true;
   }
 
+  if (event->kind == KEY_LEFT || event->kind == KEY_RIGHT) {
+    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+    const size_t count = lookup_matches(state, matches);
+    const size_t selected = display_lookup_page_selection(matches, count, state->lookup_first, event->kind == KEY_RIGHT);
+    if (selected == state->selected) return false;
+    state->selected = selected;
+    state->lookup_first = selected;
+    return true;
+  }
+
   if (event->kind == KEY_DOWN) {
-    const dictionary_entry_t* matches[DICTIONARY_DEMO_COUNT];
-    const size_t count = dictionary_lookup(state->query, matches, DICTIONARY_DEMO_COUNT);
+    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+    const size_t count = lookup_matches(state, matches);
     if (state->selected + 1 < count) {
       ++state->selected;
       return true;
@@ -120,19 +175,19 @@ static TickType_t wait_until(int64_t deadline) {
   return ticks > 0 ? ticks : 1;
 }
 
-static void render(const app_state_t* state, const power_status_t* power) {
+static void render(app_state_t* state, const power_status_t* power) {
   if (state->mode == APP_MODE_IDLE) {
     display_idle(power);
     return;
   }
 
-  const dictionary_entry_t* matches[DICTIONARY_DEMO_COUNT];
-  const size_t count = dictionary_lookup(state->query, matches, DICTIONARY_DEMO_COUNT);
+  const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+  const size_t count = lookup_matches(state, matches);
   if (state->mode == APP_MODE_DETAIL && state->selected < count) {
-    display_detail(matches[state->selected]);
+    display_detail(matches[state->selected], state->detail_scroll);
     return;
   }
-  display_lookup(state->query, matches, count, state->selected);
+  display_lookup(state->query, matches, count, state->selected, &state->lookup_first, state->cursor_visible);
 }
 
 void app_run(void) {
@@ -151,7 +206,11 @@ void app_run(void) {
   for (;;) {
     key_event_t event;
     bool needs_render = false;
-    if (xQueueReceive(events, &event, wait_until(next_power_refresh)) == pdTRUE) {
+    int64_t next_deadline = next_power_refresh;
+    if (state.mode == APP_MODE_LOOKUP && state.next_cursor_blink < next_deadline) {
+      next_deadline = state.next_cursor_blink;
+    }
+    if (xQueueReceive(events, &event, wait_until(next_deadline)) == pdTRUE) {
       needs_render = handle_key(&state, &event);
     }
 
@@ -162,8 +221,16 @@ void app_run(void) {
       needs_render = needs_render || state.mode == APP_MODE_IDLE;
     }
 
+    if (needs_render && state.mode == APP_MODE_LOOKUP) {
+      state.cursor_visible = true;
+      state.next_cursor_blink = now + CURSOR_BLINK_INTERVAL_US;
+    }
     if (needs_render) {
       render(&state, &power);
+    } else if (state.mode == APP_MODE_LOOKUP && now >= state.next_cursor_blink) {
+      state.cursor_visible = !state.cursor_visible;
+      state.next_cursor_blink = now + CURSOR_BLINK_INTERVAL_US;
+      display_lookup_cursor(state.query, state.cursor_visible);
     }
   }
 }

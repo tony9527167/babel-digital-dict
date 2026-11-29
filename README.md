@@ -14,7 +14,7 @@ Design goals:
 After [assembling the hardware](./docs/build-the-hardware.md) and
 [flashing the firmware](./docs/build-the-firmware.md):
 
-1. Type `a` to find `apple`.
+1. Type a word prefix to search the embedded IELTS dictionary.
 2. Press ENTER to see its meaning and example sentence.
 3. Press BACK to return to the list, or SYSTEM to return to IDLE.
 

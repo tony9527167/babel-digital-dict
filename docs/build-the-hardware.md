@@ -46,7 +46,8 @@ SHIFT SYSTEM CLEAR RESERVED SPACE RESERVED LEFT UP DOWN RIGHT
 - BACK in DETAIL: return to the word list.
 
 Letter keys enter lowercase text, up to 31 characters. Digits, SHIFT, SPACE,
-punctuation, LEFT, RIGHT and the reserved keys currently have no action.
+punctuation and the reserved keys currently have no action.
+In LOOKUP mode, LEFT pages up and RIGHT pages down; UP/DOWN selects individual words.
 In DETAIL, only BACK and SYSTEM have an action. Holding a key does not repeat it.
 
 ### Keypad wiring
