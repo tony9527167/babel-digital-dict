@@ -30,6 +30,33 @@ cd babel-digital-dict
 git submodule update --init --recursive
 ```
 
+## Embedded dictionary
+
+Generate the Compact dictionary before building, from the repository root:
+
+```shell
+python3 -m pip install -r third_party/babel-digital-dict-ielts/requirements.txt
+python3 third_party/babel-digital-dict-ielts/dddf_convert.py \
+  --output third_party/babel-digital-dict-ielts/build/ielts.dddc
+```
+
+The build embeds this file in the application binary. Dictionary lookups read
+memory-mapped flash directly; only ten result previews are buffered in RAM.
+After regenerating the dictionary, rebuild and flash the application to ship it.
+No SD card or filesystem is required.
+
+The board has 16 MB flash. The project uses a custom partition table with a
+single factory application of almost 8 MB; OTA updates are not configured.
+For an existing checkout, select **16 MB** under **Serial flasher config → Flash
+size**, and **Custom partition table CSV** with `partitions.csv` under
+**Partition Table** in `idf.py menuconfig`. Fresh configurations use these defaults.
+
+Lookup starts after three characters and returns up to ten unique prefix
+results. Each word shows up to three senses with abbreviated parts of speech.
+Details show the first sense's English definition and first example. Long fields
+may be shortened. All senses in details, IPA, translated text, and detail paging
+still need UI support.
+
 ## Build and flash
 
 Activate your installed ESP-IDF v6.1.1 environment. The following macOS script
