@@ -1,10 +1,13 @@
 {
-  "name": "digital-dict-dev",
+  "name": "babel-digital-dict-dev",
   "private": true,
   "scripts": {
-    "spellcheck": "cspell --no-progress"
+    "spell:check": "cspell --no-progress",
+    "format:check": "clang-format --dry-run --Werror main/*.c main/*.h",
+    "prepare": "husky"
   },
   "devDependencies": {
-    "cspell": "10.5.2"
+    "cspell": "10.5.2",
+    "husky": "9.1.7"
   }
 }
