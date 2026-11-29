@@ -1,0 +1,95 @@
+# Build the firmware
+
+## Build requirements
+
+Recommended host OS versions (not minimum compatibility guarantees):
+
+- macOS 15 or newer, Windows 10 or newer
+- Ubuntu 24.04 LTS (64-bit); used by CI, hosted build verification pending.
+
+Required software:
+
+- ESP-IDF v6.1.1 (the version pinned in CI), including its ESP32-S3 Xtensa toolchain and Python packages.
+- Git, Python 3.10 or newer with pip and virtual environment support, CMake 3.22 or newer, and Ninja.
+- C23 with GNU extensions (`-std=gnu23`), provided by the ESP-IDF toolchain.
+
+Use the [official ESP-IDF installation guide](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/get-started/index.html)
+to install the framework, toolchain and platform prerequisites. Activate the
+ESP-IDF shell environment before running `idf.py build`.
+
+For development checks only: Node.js 24 with npm (cspell), and clang-format 19.1.7.
+These are not required to build the firmware.
+
+## Get the source
+
+The Waveshare submodule supplies the display dependencies:
+
+```shell
+git clone https://github.com/tony9527167/babel-digital-dict.git
+cd babel-digital-dict
+git submodule update --init --recursive
+```
+
+## Build and flash
+
+Activate your installed ESP-IDF v6.1.1 environment. The following macOS script
+path is specific to the author's installation; use your installation's activation
+command or ESP-IDF terminal if it differs.
+
+```shell
+source $HOME/.espressif/tools/activate_idf_v6.1.sh
+source $HOME/.espressif/v6.1/esp-idf/export.sh
+
+idf.py set-target esp32s3
+idf.py build
+
+# List serial ports on macOS.
+ls /dev/cu.*
+
+# Replace this example with your board's serial port.
+idf.py -p /dev/cu.usbmodem1101 flash monitor
+```
+
+Exit the serial monitor with `Ctrl+]`. On Windows or Linux, use the serial port
+reported by your system, such as `COM<?>` or `/dev/tty<?>`.
+
+### Power display configuration
+
+After setting the target, run `idf.py menuconfig` and open
+**Digital dictionary board bring-up**:
+
+- **Known test power source:** Unknown (default), USB, or Battery only.
+  This selects the label; it does not detect or switch the power source.
+- **Installed battery:** Unknown (default), Installed, or Not installed.
+  Not installed suppresses the voltage-based capacity estimate.
+
+Save the settings, then rebuild and flash. The default power label is `POWER`.
+USB with Not installed displays `USB MODE -`; otherwise an unavailable estimate
+shows `?`. See [Design](./design.md) for the estimation limits.
+
+## Development checks
+
+From the repository root, with Node.js 24 and clang-format 19.1.7 installed:
+
+```shell
+npm ci --ignore-scripts
+npm run prepare
+npm run spell:check
+npm run format:check
+```
+
+`npm run prepare` installs the Husky pre-commit hook after the script-free install
+above. A normal `npm install` or `npm ci` installs it automatically.
+The hook checks spelling across the configured project files, C formatting in
+`main/`, and whitespace in staged changes. It checks without modifying files;
+unstaged spelling or formatting errors can also block a commit.
+Keep clang-format 19.1.7 available on your Git client's PATH.
+
+These match the spelling and formatting checks in CI. Passing them or building
+successfully does not verify the assembled hardware.
+
+### Language standard
+
+Use C23 with the GNU dialect (`-std=gnu23`), matching ESP-IDF v6.1's default.
+Prefer standard C; use GNU extensions only when needed. Keep platform-specific
+code in hardware adapters, and pin the ESP-IDF version in CI for reproducible builds.
