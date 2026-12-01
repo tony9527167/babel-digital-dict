@@ -4,9 +4,7 @@
 #include "display_internal.h"
 #include "display_text.h"
 
-enum { DETAIL_BODY_TOP = 40, DETAIL_FIRST_BASELINE = 58 };
-
-static void draw_detail_part_of_speech(const text_viewport_t* viewport, int y, const char* label) {
+void display_draw_part_of_speech(const text_viewport_t* viewport, int y, const char* label) {
   const int baseline = y - viewport->offset;
   if (!viewport->draw || baseline < viewport->top || baseline >= viewport->bottom) {
     return;
@@ -15,9 +13,9 @@ static void draw_detail_part_of_speech(const text_viewport_t* viewport, int y, c
   const int width = display_text_width(screen, label, FONT_SM);
   const int ascent = u8g2_GetAscent(screen);
   const int descent = u8g2_GetDescent(screen);
-  u8g2_DrawBox(screen, DISPLAY_PADDING_LEFT - 1, baseline - ascent - 1, width + 2, ascent - descent + 2);
+  u8g2_DrawBox(screen, PADDING_DEFAULT, baseline - ascent, width, ascent - descent);
   u8g2_SetDrawColor(screen, COLOR_WHITE);
-  display_text_line(screen, DISPLAY_PADDING_LEFT, baseline, label, FONT_SM);
+  display_text_line(screen, PADDING_DEFAULT, baseline, label, FONT_SM);
 
   u8g2_SetDrawColor(screen, COLOR_BLACK);
 }
@@ -31,13 +29,13 @@ typedef struct {
 } detail_layout_t;
 
 static detail_layout_t layout_detail(const dictionary_entry_t* entry, size_t selected, bool draw, int scroll) {
-  text_viewport_t viewport = {.screen = screen, .bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT, .draw = draw, .offset = scroll};
+  text_viewport_t viewport = {.screen = screen, .bottom = display_content_bottom(), .draw = draw, .offset = scroll};
   const int header_height = layout_detail_header(entry, false);
-  viewport.top = DETAIL_BODY_TOP + header_height;
+  viewport.top = display_header_layout(FONT_MD).body_top + header_height;
 
   detail_layout_t layout = {0};
   size_t ordinal = 0;
-  int y = DETAIL_FIRST_BASELINE + header_height;
+  int y = display_header_layout(FONT_MD).first_baseline + header_height + PADDING_DEFAULT;
   for (size_t group = 0;; ++group) {
     dictionary_sense_t sense;
     if (!dictionary_get_sense(entry, group, 0, &sense)) {
@@ -47,23 +45,25 @@ static detail_layout_t layout_detail(const dictionary_entry_t* entry, size_t sel
     for (size_t index = 0; dictionary_get_sense(entry, group, index, &sense); ++index, ++ordinal) {
       char prefix[48];
       snprintf(prefix, sizeof(prefix), "%s ", display_part_of_speech_label(sense.part_of_speech));
+      const int definition_x = PADDING_DEFAULT + display_text_width(screen, prefix, FONT_SM);
       viewport.highlight = ordinal == selected;
-      const int definition_height = display_paragraph(&viewport, DISPLAY_PADDING_LEFT, y, FONT_SM, prefix, sense.definition, group == 0 ? SIZE_MAX : 2);
+      const int definition_height = display_paragraph(&viewport, definition_x, y, FONT_SM, "", sense.definition, group == 0 ? SIZE_MAX : 2);
       if (ordinal == selected) {
-        layout.selected_top = y - 16;
-        layout.selected_bottom = y + definition_height;
+        u8g2_SetFont(screen, FONT_SM);
+        layout.selected_top = y - u8g2_GetAscent(screen) - PADDING_DEFAULT;
+        layout.selected_bottom = y + definition_height - DISPLAY_LINE_HEIGHT - u8g2_GetDescent(screen) + PADDING_DEFAULT;
       }
-      draw_detail_part_of_speech(&viewport, y, display_part_of_speech_label(sense.part_of_speech));
+      display_draw_part_of_speech(&viewport, y, display_part_of_speech_label(sense.part_of_speech));
       y += definition_height;
 
       viewport.highlight = false;
       dictionary_text_t example;
       for (size_t i = 0; dictionary_get_example(&sense, i, &example); ++i) {
-        y += display_paragraph(&viewport, 24, y, FONT_MD_EXAMPLE, "", example, SIZE_MAX);
+        y += PADDING_DEFAULT;
+        y += display_paragraph(&viewport, 2 * PADDING_DEFAULT, y, FONT_MD_EXAMPLE, "", example, SIZE_MAX);
       }
-      y += 6;
+      y += PADDING_DEFAULT;
     }
-    y += 6;
   }
 
   layout.end = y;
@@ -72,8 +72,8 @@ static detail_layout_t layout_detail(const dictionary_entry_t* entry, size_t sel
 
 int display_detail_selection_scroll(const dictionary_entry_t* entry, size_t selected, int scroll) {
   const detail_layout_t layout = layout_detail(entry, selected, false, 0);
-  const int top = DETAIL_BODY_TOP + layout_detail_header(entry, false);
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
+  const int top = display_header_layout(FONT_MD).body_top + layout_detail_header(entry, false);
+  const int bottom = display_content_bottom();
   if (layout.selected_top < scroll + top || layout.selected_bottom - layout.selected_top > bottom - top) {
     scroll = layout.selected_top - top;
   } else if (layout.selected_bottom > scroll + bottom) {
@@ -89,36 +89,37 @@ int display_detail_selection_scroll(const dictionary_entry_t* entry, size_t sele
 
 int display_detail_max_scroll(const dictionary_entry_t* entry) {
   const int end = layout_detail(entry, SIZE_MAX, false, 0).end;
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
+  const int bottom = display_content_bottom();
   return end > bottom ? end - bottom : 0;
 }
 
 int display_detail_page_height(const dictionary_entry_t* entry) {
-  const int height = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT - DETAIL_BODY_TOP - layout_detail_header(entry, false);
+  const int height = display_content_bottom() - display_header_layout(FONT_MD).body_top - layout_detail_header(entry, false);
   return height / DISPLAY_LINE_HEIGHT * DISPLAY_LINE_HEIGHT;
 }
 
 static int layout_detail_header(const dictionary_entry_t* entry, bool draw) {
-  const int available_width = u8g2_GetDisplayWidth(screen) - DISPLAY_PADDING_LEFT - DISPLAY_PADDING_RIGHT;
+  const display_header_layout_t header_layout = display_header_layout(FONT_MD);
+  const int available_width = u8g2_GetDisplayWidth(screen) - PADDING_DEFAULT - PADDING_DEFAULT;
   const int word_width = display_text_width(screen, entry->word, FONT_MD);
   const int separator_width = display_text_width(screen, " | ", FONT_SM);
   const int ipa_width = display_text_value_width(screen, entry->ipa, FONT_IPA);
   const bool same_line = word_width + separator_width + ipa_width <= available_width;
-  const int ipa_x = same_line ? DISPLAY_PADDING_LEFT + word_width + separator_width : DISPLAY_PADDING_LEFT;
-  const int ipa_baseline = same_line ? 26 : 26 + DISPLAY_LINE_HEIGHT;
+  const int ipa_x = same_line ? PADDING_DEFAULT + word_width + separator_width : PADDING_DEFAULT;
+  const int ipa_baseline = same_line ? header_layout.baseline : header_layout.baseline + DISPLAY_LINE_HEIGHT;
   const text_viewport_t header = {.screen = screen, .top = 0, .bottom = u8g2_GetDisplayHeight(screen), .draw = draw};
   const int ipa_height = entry->ipa.size > 0 ? display_paragraph(&header, ipa_x, ipa_baseline, FONT_IPA, "", entry->ipa, SIZE_MAX) : 0;
   int extra_height = 0;
   if (ipa_height > 0) {
-    extra_height = ipa_baseline - 26 + ipa_height - DISPLAY_LINE_HEIGHT;
+    extra_height = ipa_baseline - header_layout.baseline + ipa_height - DISPLAY_LINE_HEIGHT;
   }
 
   if (draw) {
-    u8g2_SetClipWindow(screen, DISPLAY_PADDING_LEFT - 2, 0, u8g2_GetDisplayWidth(screen) - DISPLAY_PADDING_RIGHT, DETAIL_BODY_TOP + extra_height);
-    display_draw_word(entry->word, DISPLAY_PADDING_LEFT, 26, true);
+    u8g2_SetClipWindow(screen, PADDING_DEFAULT - 2, 0, u8g2_GetDisplayWidth(screen) - PADDING_DEFAULT, display_header_layout(FONT_MD).body_top + extra_height);
+    display_draw_word(entry->word, PADDING_DEFAULT, header_layout.baseline, true);
 
     if (same_line && entry->ipa.size > 0) {
-      display_text_line(screen, DISPLAY_PADDING_LEFT + word_width, 26, " | ", FONT_SM);
+      display_text_line(screen, PADDING_DEFAULT + word_width, header_layout.baseline, " | ", FONT_SM);
     }
     u8g2_SetMaxClipWindow(screen);
   }
@@ -129,10 +130,11 @@ static int layout_detail_header(const dictionary_entry_t* entry, bool draw) {
 void display_detail(const dictionary_entry_t* entry, int scroll, size_t selected) {
   display_begin_frame();
   const int header_height = layout_detail_header(entry, true);
-  u8g2_DrawHLine(screen, DISPLAY_PADDING_LEFT, 36 + header_height, u8g2_GetDisplayWidth(screen) - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT));
+  u8g2_DrawHLine(screen, PADDING_DEFAULT, display_header_layout(FONT_MD).divider + header_height,
+                 u8g2_GetDisplayWidth(screen) - (PADDING_DEFAULT + PADDING_DEFAULT));
 
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
-  u8g2_SetClipWindow(screen, 0, DETAIL_BODY_TOP + header_height, u8g2_GetDisplayWidth(screen), bottom);
+  const int bottom = display_content_bottom();
+  u8g2_SetClipWindow(screen, 0, display_header_layout(FONT_MD).body_top + header_height, u8g2_GetDisplayWidth(screen), bottom);
   layout_detail(entry, selected, true, scroll);
 
   u8g2_SetMaxClipWindow(screen);

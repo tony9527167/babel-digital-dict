@@ -267,7 +267,7 @@ static void render(app_state_t* state, const power_status_t* power) {
   if (state->mode == APP_MODE_POPUP && state->selected < count) {
     dictionary_sense_t sense;
     if (dictionary_get_sense_at(matches[state->selected], state->selected_sense, &sense)) {
-      display_sense_popup(&sense, state->popup.scroll);
+      display_sense_popup(matches[state->selected], &sense, state->popup.scroll);
     }
     return;
   }

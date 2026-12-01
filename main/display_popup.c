@@ -4,8 +4,6 @@
 #include "display_internal.h"
 #include "display_text.h"
 
-enum { POPUP_TOP = 40, POPUP_FIRST_BASELINE = 58 };
-
 static int popup_paragraph(const text_viewport_t* viewport, int x, int y, const uint8_t* font, const char* prefix, dictionary_text_t text) {
   if (text.size == 0) {
     return y;
@@ -16,20 +14,18 @@ static int popup_paragraph(const text_viewport_t* viewport, int x, int y, const 
 
 static int layout_popup(const dictionary_sense_t* sense, int scroll, bool draw) {
   const text_viewport_t viewport = {
-      .screen = screen, .top = POPUP_TOP, .bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT, .offset = scroll, .draw = draw};
+      .screen = screen, .top = display_header_layout(FONT_MD).body_top, .bottom = display_content_bottom(), .offset = scroll, .draw = draw};
   char prefix[48];
   snprintf(prefix, sizeof(prefix), "%s ", display_part_of_speech_label(sense->part_of_speech));
-  const int text_x = DISPLAY_PADDING_LEFT + display_text_width(screen, prefix, FONT_SM);
-  if (draw) {
-    display_text_line(screen, DISPLAY_PADDING_LEFT, POPUP_FIRST_BASELINE - scroll, prefix, FONT_SM);
-  }
+  const int text_x = PADDING_DEFAULT + display_text_width(screen, prefix, FONT_SM);
+  display_draw_part_of_speech(&viewport, display_header_layout(FONT_MD).first_baseline, display_part_of_speech_label(sense->part_of_speech));
 
-  int y = popup_paragraph(&viewport, text_x, POPUP_FIRST_BASELINE, FONT_SM, "", sense->definition);
+  int y = popup_paragraph(&viewport, text_x, display_header_layout(FONT_MD).first_baseline, FONT_SM, "", sense->definition);
   y = popup_paragraph(&viewport, text_x, y, FONT_CJK, "", sense->translation);
 
   dictionary_text_t example;
   for (size_t index = 0; dictionary_get_example(sense, index, &example); ++index) {
-    y += 6;
+    y += PADDING_DEFAULT;
     y = popup_paragraph(&viewport, text_x, y, FONT_MD_EXAMPLE, "", example);
 
     dictionary_text_t translation;
@@ -43,21 +39,27 @@ static int layout_popup(const dictionary_sense_t* sense, int scroll, bool draw) 
 
 int display_sense_popup_max_scroll(const dictionary_sense_t* sense) {
   const int end = layout_popup(sense, 0, false);
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
+  const int bottom = display_content_bottom();
   return end > bottom ? end - bottom : 0;
 }
 
 int display_sense_popup_page_height(void) {
-  const int height = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT - POPUP_TOP;
+  const int height = display_content_bottom() - display_header_layout(FONT_MD).body_top;
   return height / DISPLAY_LINE_HEIGHT * DISPLAY_LINE_HEIGHT;
 }
 
-void display_sense_popup(const dictionary_sense_t* sense, int scroll) {
+void display_sense_popup(const dictionary_entry_t* entry, const dictionary_sense_t* sense, int scroll) {
   display_begin_frame();
-  display_text_line(screen, DISPLAY_PADDING_LEFT, 26, "Selected sense", FONT_MD);
-  u8g2_DrawHLine(screen, DISPLAY_PADDING_LEFT, 36, u8g2_GetDisplayWidth(screen) - DISPLAY_PADDING_LEFT - DISPLAY_PADDING_RIGHT);
+  const display_header_layout_t header = display_header_layout(FONT_MD);
+  u8g2_SetClipWindow(screen, PADDING_DEFAULT - 2, 0, u8g2_GetDisplayWidth(screen) - PADDING_DEFAULT, header.body_top);
+  display_draw_word(entry->word, PADDING_DEFAULT, header.baseline, true);
+  const int label_x = PADDING_DEFAULT + display_text_width(screen, entry->word, FONT_MD);
+  display_text_line(screen, label_x, header.baseline, " | definition", FONT_SM);
+  u8g2_SetMaxClipWindow(screen);
 
-  u8g2_SetClipWindow(screen, 0, POPUP_TOP, u8g2_GetDisplayWidth(screen), u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT);
+  u8g2_DrawHLine(screen, PADDING_DEFAULT, header.divider, u8g2_GetDisplayWidth(screen) - 2 * PADDING_DEFAULT);
+
+  u8g2_SetClipWindow(screen, 0, display_header_layout(FONT_MD).body_top, u8g2_GetDisplayWidth(screen), display_content_bottom());
   layout_popup(sense, scroll, true);
   u8g2_SetMaxClipWindow(screen);
 

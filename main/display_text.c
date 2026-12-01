@@ -67,13 +67,13 @@ void display_text_line(u8g2_t* screen, int x, int baseline, const char* text, co
 }
 
 void display_text_line_aligned(u8g2_t* screen, int baseline, const char* text, text_align_t align, const uint8_t* font) {
-  int x = DISPLAY_PADDING_LEFT;
+  int x = PADDING_DEFAULT;
   switch (align) {
     case ALIGN_CENTER:
       x = (u8g2_GetDisplayWidth(screen) - display_text_width(screen, text, font)) / 2;
       break;
     case ALIGN_RIGHT:
-      x = u8g2_GetDisplayWidth(screen) - DISPLAY_PADDING_RIGHT - display_text_width(screen, text, font);
+      x = u8g2_GetDisplayWidth(screen) - PADDING_DEFAULT - display_text_width(screen, text, font);
       break;
     case ALIGN_LEFT:
       break;
@@ -166,7 +166,7 @@ static size_t wrap_line(u8g2_t* screen, char* line, size_t capacity, const char*
 }
 
 int display_paragraph(const text_viewport_t* viewport, int x, int y, const uint8_t* font, const char* prefix, dictionary_text_t text, size_t max_lines) {
-  const int width = u8g2_GetDisplayWidth(viewport->screen) - x - DISPLAY_PADDING_RIGHT;
+  const int width = u8g2_GetDisplayWidth(viewport->screen) - x - PADDING_DEFAULT;
   size_t lines = 0;
   while (lines == 0 || (text.size > 0 && lines < max_lines)) {
     char line[256];
@@ -190,10 +190,14 @@ int display_paragraph(const text_viewport_t* viewport, int x, int y, const uint8
 
     const int baseline = y + (int)lines * DISPLAY_LINE_HEIGHT - viewport->offset;
     u8g2_SetFont(viewport->screen, font);
-    if (viewport->draw && baseline - u8g2_GetDescent(viewport->screen) >= viewport->top && baseline - u8g2_GetAscent(viewport->screen) < viewport->bottom) {
+    if (viewport->draw && baseline - u8g2_GetDescent(viewport->screen) + (viewport->highlight ? PADDING_DEFAULT : 0) >= viewport->top &&
+        baseline - u8g2_GetAscent(viewport->screen) - (viewport->highlight ? PADDING_DEFAULT : 0) < viewport->bottom) {
       if (viewport->highlight) {
         u8g2_SetDrawColor(viewport->screen, COLOR_BLACK);
-        u8g2_DrawBox(viewport->screen, x - 2, baseline - 16, u8g2_GetDisplayWidth(viewport->screen) - x - DISPLAY_PADDING_RIGHT + 4, DISPLAY_LINE_HEIGHT);
+        const int line_width = display_text_width(viewport->screen, line, font);
+        const int ascent = u8g2_GetAscent(viewport->screen);
+        const int descent = u8g2_GetDescent(viewport->screen);
+        u8g2_DrawBox(viewport->screen, x, baseline - ascent - PADDING_DEFAULT, line_width, ascent - descent + 2 * PADDING_DEFAULT);
         u8g2_SetDrawColor(viewport->screen, COLOR_WHITE);
       }
       display_text_line(viewport->screen, x, baseline, line, font);

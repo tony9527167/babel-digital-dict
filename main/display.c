@@ -15,7 +15,23 @@ u8g2_t* screen;
 
 #define ROTATE_SCREEN_180_DEGREES 1
 
-enum { LOOKUP_QUERY_BASELINE = 26, LOOKUP_DIVIDER_Y = 36, LOOKUP_BODY_TOP = 40, LOOKUP_FIRST_BASELINE = 58, LOOKUP_DEFINITION_MAX_LINES = 2 };
+enum { LOOKUP_DEFINITION_MAX_LINES = 2 };
+
+display_header_layout_t display_header_layout(const uint8_t* font) {
+  u8g2_SetFont(screen, font);
+  display_header_layout_t layout = {.baseline = PADDING_DEFAULT + u8g2_GetAscent(screen)};
+  layout.divider = layout.baseline - u8g2_GetDescent(screen) + PADDING_DEFAULT;
+  layout.body_top = layout.divider + 1 + PADDING_DEFAULT;
+
+  u8g2_SetFont(screen, FONT_MD);
+  layout.first_baseline = layout.body_top + u8g2_GetAscent(screen);
+  return layout;
+}
+
+int display_content_bottom(void) {
+  u8g2_SetFont(screen, FONT_XS);
+  return u8g2_GetDisplayHeight(screen) - 2 * PADDING_DEFAULT - (u8g2_GetAscent(screen) - u8g2_GetDescent(screen));
+}
 
 static const char* power_source_label(power_source_t source) {
   switch (source) {
@@ -73,7 +89,7 @@ void display_idle(const power_status_t* power) {
   u8g2_SetFont(screen, FONT_XS);
 
   // Ascent places the font's top at the configured padding.
-  const int power_baseline = DISPLAY_PADDING_TOP + u8g2_GetAscent(screen);
+  const int power_baseline = PADDING_DEFAULT + u8g2_GetAscent(screen);
   display_text_line_aligned(screen, power_baseline, power_status, ALIGN_RIGHT, FONT_XS);
 
   const char* slogan = "Practice makes perfect.";
@@ -85,7 +101,7 @@ void display_idle(const power_status_t* power) {
 
   const char* version = APP_VERSION " " BUILD_TS;
   u8g2_SetFont(screen, FONT_XS);
-  const int footer_baseline = height - DISPLAY_PADDING_BOTTOM + u8g2_GetDescent(screen);
+  const int footer_baseline = height - PADDING_DEFAULT + u8g2_GetDescent(screen);
   display_text_line_aligned(screen, footer_baseline, version, ALIGN_RIGHT, FONT_XS);
   u8g2_SendBuffer(screen);
 
@@ -125,12 +141,13 @@ const char* display_part_of_speech_label(const char* name) {
 }
 
 static text_viewport_t body_viewport(bool draw, int offset) {
-  return (text_viewport_t){.screen = screen, .top = 68, .bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT, .offset = offset, .draw = draw};
+  return (text_viewport_t){
+      .screen = screen, .top = display_header_layout(FONT_SM).body_top, .bottom = display_content_bottom(), .offset = offset, .draw = draw};
 }
 
 void display_draw_footer(const char* hint) {
   u8g2_SetFont(screen, FONT_XS);
-  const int baseline = u8g2_GetDisplayHeight(screen) - DISPLAY_PADDING_BOTTOM + u8g2_GetDescent(screen);
+  const int baseline = u8g2_GetDisplayHeight(screen) - PADDING_DEFAULT + u8g2_GetDescent(screen);
   display_text_line_aligned(screen, baseline, hint, ALIGN_LEFT, FONT_XS);
 }
 
@@ -151,14 +168,13 @@ void display_draw_word(const char* word, int x, int baseline, bool selected) {
 
 static int layout_lookup_entry(const dictionary_entry_t* entry, int baseline, bool selected, bool draw) {
   text_viewport_t viewport = body_viewport(draw, 0);
-  viewport.top = LOOKUP_BODY_TOP;
   viewport.hyphenate = true;
 
   if (draw && selected) {
-    display_text_line(screen, DISPLAY_PADDING_LEFT, baseline, ">", FONT_MD);
+    display_text_line(screen, PADDING_DEFAULT, baseline, ">", FONT_MD);
   }
 
-  const int word_x = 28;
+  const int word_x = PADDING_DEFAULT + display_text_width(screen, ">", FONT_MD) + PADDING_DEFAULT;
   const int sense_x = word_x + display_text_width(screen, "  ", FONT_SM);
   if (draw) {
     display_draw_word(entry->word, word_x, baseline, selected);
@@ -195,7 +211,7 @@ static int layout_lookup_entry(const dictionary_entry_t* entry, int baseline, bo
     y += DISPLAY_LINE_HEIGHT;
   }
 
-  return y - baseline + 8;
+  return y - baseline + PADDING_DEFAULT;
 }
 
 size_t display_lookup_page_selection(const dictionary_entry_t* const* matches, size_t count, size_t selected, bool down) {
@@ -203,12 +219,12 @@ size_t display_lookup_page_selection(const dictionary_entry_t* const* matches, s
     return selected;
   }
 
-  const int page_height = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT - LOOKUP_FIRST_BASELINE;
+  const int page_height = display_content_bottom() - display_header_layout(FONT_SM).first_baseline;
   int height = 0;
   size_t target = selected;
   while (down ? target + 1 < count : target > 0) {
     const size_t entry = down ? target : target - 1;
-    const int entry_height = layout_lookup_entry(matches[entry], LOOKUP_FIRST_BASELINE, false, false);
+    const int entry_height = layout_lookup_entry(matches[entry], display_header_layout(FONT_SM).first_baseline, false, false);
     if (height > 0 && height + entry_height > page_height) {
       break;
     }
@@ -225,11 +241,12 @@ size_t display_lookup_page_selection(const dictionary_entry_t* const* matches, s
 }
 
 static void draw_lookup_query(const char* query, bool cursor_visible) {
+  const display_header_layout_t header = display_header_layout(FONT_SM);
   u8g2_SetDrawColor(screen, COLOR_WHITE);
-  u8g2_DrawBox(screen, DISPLAY_PADDING_LEFT, 6, u8g2_GetDisplayWidth(screen) - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT), LOOKUP_DIVIDER_Y - 6);
+  u8g2_DrawBox(screen, PADDING_DEFAULT, PADDING_DEFAULT, u8g2_GetDisplayWidth(screen) - (PADDING_DEFAULT + PADDING_DEFAULT), header.divider - PADDING_DEFAULT);
 
   const int cursor_width = display_text_width(screen, "_", FONT_SM);
-  const int available_width = u8g2_GetDisplayWidth(screen) - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT) - cursor_width;
+  const int available_width = u8g2_GetDisplayWidth(screen) - (PADDING_DEFAULT + PADDING_DEFAULT) - cursor_width;
   // Keep the insertion point visible when the query exceeds the input width.
   while (*query && display_text_width(screen, query, FONT_SM) > available_width) {
     ++query;
@@ -237,12 +254,14 @@ static void draw_lookup_query(const char* query, bool cursor_visible) {
 
   const int query_width = display_text_width(screen, query, FONT_SM);
   u8g2_SetDrawColor(screen, COLOR_BLACK);
-  u8g2_DrawBox(screen, DISPLAY_PADDING_LEFT, 6, query_width + cursor_width, LOOKUP_DIVIDER_Y - 6);
+  const int ascent = u8g2_GetAscent(screen);
+  const int descent = u8g2_GetDescent(screen);
+  u8g2_DrawBox(screen, PADDING_DEFAULT, header.baseline - ascent, query_width + cursor_width, ascent - descent);
   u8g2_SetDrawColor(screen, COLOR_WHITE);
-  display_text_line(screen, DISPLAY_PADDING_LEFT, LOOKUP_QUERY_BASELINE, query, FONT_SM);
+  display_text_line(screen, PADDING_DEFAULT, header.baseline, query, FONT_SM);
   if (cursor_visible) {
-    const int cursor_x = DISPLAY_PADDING_LEFT + query_width;
-    display_text_line(screen, cursor_x, LOOKUP_QUERY_BASELINE, "_", FONT_SM);
+    const int cursor_x = PADDING_DEFAULT + query_width;
+    display_text_line(screen, cursor_x, header.baseline, "_", FONT_SM);
   }
 
   u8g2_SetDrawColor(screen, COLOR_BLACK);
@@ -256,10 +275,10 @@ void display_lookup_cursor(const char* query, bool visible) {
 void display_lookup(const char* query, const dictionary_entry_t* const* matches, size_t count, size_t selected, size_t* first_visible, bool cursor_visible) {
   display_begin_frame();
   draw_lookup_query(query, cursor_visible);
-  u8g2_DrawHLine(screen, DISPLAY_PADDING_LEFT, LOOKUP_DIVIDER_Y, u8g2_GetDisplayWidth(screen) - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT));
+  u8g2_DrawHLine(screen, PADDING_DEFAULT, display_header_layout(FONT_SM).divider, u8g2_GetDisplayWidth(screen) - (PADDING_DEFAULT + PADDING_DEFAULT));
 
-  const int top = LOOKUP_FIRST_BASELINE;
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
+  const int top = display_header_layout(FONT_SM).first_baseline;
+  const int bottom = display_content_bottom();
   size_t first = selected < *first_visible ? selected : *first_visible;
   int selected_height = 0;
   for (size_t i = first; i < count && i < selected; ++i) {
@@ -271,7 +290,7 @@ void display_lookup(const char* query, const dictionary_entry_t* const* matches,
 
   *first_visible = first;
   int baseline = top;
-  u8g2_SetClipWindow(screen, 0, LOOKUP_BODY_TOP, u8g2_GetDisplayWidth(screen), bottom);
+  u8g2_SetClipWindow(screen, 0, display_header_layout(FONT_SM).body_top, u8g2_GetDisplayWidth(screen), bottom);
   for (size_t i = first; i < count; ++i) {
     const int height = layout_lookup_entry(matches[i], baseline, false, false);
     if (baseline >= bottom) {
@@ -285,9 +304,9 @@ void display_lookup(const char* query, const dictionary_entry_t* const* matches,
   u8g2_SetMaxClipWindow(screen);
 
   if (strlen(query) < DICTIONARY_MIN_QUERY_LENGTH) {
-    display_text_line(screen, DISPLAY_PADDING_LEFT, top, "Type at least 3 characters", FONT_XS);
+    display_text_line(screen, PADDING_DEFAULT, top, "Type at least 3 characters", FONT_XS);
   } else if (count == 0) {
-    display_text_line(screen, DISPLAY_PADDING_LEFT, top, "No matches", FONT_XS);
+    display_text_line(screen, PADDING_DEFAULT, top, "No matches", FONT_XS);
   }
 
   display_draw_footer("UP/DOWN: select  LEFT/RIGHT: page  EN: open");

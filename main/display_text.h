@@ -27,7 +27,7 @@ int display_text_value_width(u8g2_t* screen, dictionary_text_t text, const uint8
 int display_text_width(u8g2_t* screen, const char* text, const uint8_t* font);
 void display_text_line(u8g2_t* screen, int x, int baseline, const char* text, const uint8_t* font);
 
-// Align within the full screen using the corresponding DISPLAY_PADDING_LEFT/RIGHT; baseline is unchanged.
+// Align within the full screen using PADDING_DEFAULT; baseline is unchanged.
 void display_text_line_aligned(u8g2_t* screen, int baseline, const char* text, text_align_t align, const uint8_t* font);
 
 // Draw a single line within a pixel width, returning its rendered width.

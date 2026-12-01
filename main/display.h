@@ -20,4 +20,4 @@ void display_detail(const dictionary_entry_t* entry, int scroll, size_t selected
 int display_detail_selection_scroll(const dictionary_entry_t* entry, size_t selected, int scroll);
 int display_sense_popup_page_height(void);
 int display_sense_popup_max_scroll(const dictionary_sense_t* sense);
-void display_sense_popup(const dictionary_sense_t* sense, int scroll);
+void display_sense_popup(const dictionary_entry_t* entry, const dictionary_sense_t* sense, int scroll);
