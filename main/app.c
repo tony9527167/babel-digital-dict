@@ -1,5 +1,6 @@
 #include <stdbool.h>
 
+#include "esp_log.h"
 #include "esp_timer.h"
 
 #include "app.h"
@@ -281,6 +282,27 @@ static void render(app_state_t* state, const power_status_t* power) {
   display_lookup(state->query, matches, count, state->selected, &state->lookup_first, state->cursor_visible);
 }
 
+static bool enter_standby(void) {
+  if (power_usb_connected()) {
+    ESP_LOGI("app", "Standby blocked while USB is connected");
+    return false;
+  }
+
+  esp_err_t result = keypad_pause();
+  if (result != ESP_OK) {
+    ESP_LOGW("app", "Cannot pause keypad: %s", esp_err_to_name(result));
+    return false;
+  }
+
+  display_sleep();
+  result = power_sleep(BOARD_KEY_GPIO);
+  keypad_resume();
+  if (result != ESP_OK) {
+    ESP_LOGW("app", "Standby ended: %s", esp_err_to_name(result));
+  }
+  return true;
+}
+
 void app_run(void) {
   ESP_ERROR_CHECK(display_init());
 
@@ -292,6 +314,7 @@ void app_run(void) {
   QueueHandle_t events = xQueueCreate(KEY_QUEUE_CAPACITY, sizeof(key_event_t));
   ESP_ERROR_CHECK(events == NULL ? ESP_ERR_NO_MEM : ESP_OK);
   ESP_ERROR_CHECK(keypad_start(events));
+  ESP_ERROR_CHECK(power_init());
 
   app_state_t state = {.mode = APP_MODE_IDLE};
   int64_t input_deadline = esp_timer_get_time() + INPUT_TIMEOUT_US;
@@ -307,8 +330,13 @@ void app_run(void) {
     }
 
     if (xQueueReceive(events, &event, wait_until(next_deadline)) == pdTRUE) {
+      if (event.kind == KEY_SLEEP) {
+        needs_render = enter_standby();
+      } else {
+        needs_render = handle_key(&state, &event);
+      }
+
       input_deadline = esp_timer_get_time() + INPUT_TIMEOUT_US;
-      needs_render = handle_key(&state, &event);
     }
 
     const int64_t now = esp_timer_get_time();

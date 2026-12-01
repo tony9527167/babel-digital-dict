@@ -16,6 +16,10 @@ idf_component_register(
 
     REQUIRES
     esp_timer
+    esp_pm
+    esp_driver_gpio
+    esp_driver_usb_serial_jtag
+    esp_hw_support
     esp_driver_i2c
     esp_adc
     u8g2_st7305

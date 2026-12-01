@@ -15,3 +15,7 @@ gdbtarget
 atten
 helv
 usbmodem
+sdkconfig
+TICKLESS
+XTAL
+SCLK

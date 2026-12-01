@@ -29,6 +29,14 @@ After [assembling the hardware](./docs/build-the-hardware.md) and
 - NXP PCF8575-based 5×10 keypad
 - USB Type-C cable
 
+When facing the screen with the USB port on the left, the three buttons along
+the bottom edge are, from left to right: **BOOT · PWR · KEY**.
+
+On battery power, press **KEY** to display `SLEEPING ...` and enter manual
+Light-sleep. Release it, then press **KEY** again to wake and restore the previous
+page. The external keypad cannot wake manual standby. Standby is blocked while
+USB Serial/JTAG is connected to a computer so the serial port remains available.
+
 ## Documentation
 
 - [Design](./docs/design.md)

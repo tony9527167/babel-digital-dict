@@ -86,6 +86,25 @@ idf.py -p /dev/cu.usbmodem1101 flash monitor
 Exit the serial monitor with `Ctrl+]`. On Windows or Linux, use the serial port
 reported by your system, such as `COM<?>` or `/dev/tty<?>`.
 
+### Low-power operation
+
+The firmware uses 40–160 MHz dynamic CPU scaling, automatic Light-sleep, and
+100 kHz keypad I2C. After 5 seconds without key activity, the scan delay increases
+to 40 ms; a key press restores fast scanning.
+
+On battery power, press and release **KEY** to display `SLEEPING ...` and enter
+standby. Press and release KEY again to restore the previous page. The external
+keypad cannot wake standby. Holding KEY for over 5 seconds cancels sleep entry.
+USB Serial/JTAG connections block sleep to preserve the serial port; if USB is
+attached during standby, press KEY to wake first.
+
+Existing `sdkconfig` files need `CONFIG_PM_ENABLE=y`,
+`CONFIG_FREERTOS_USE_TICKLESS_IDLE=y`, and `CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y`;
+fresh configurations use `sdkconfig.defaults`.
+
+After flashing, test short key presses, standby/wake, and display operation on
+battery power. Measure battery-side current to verify savings.
+
 ### Power display configuration
 
 After setting the target, run `idf.py menuconfig` and open

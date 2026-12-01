@@ -11,3 +11,6 @@ idf_component_register(
     esp_driver_spi
     u8g2
 )
+
+# The unchanged vendor driver contains an unused static write helper.
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-unused-function)

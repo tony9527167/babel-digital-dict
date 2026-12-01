@@ -1,10 +1,12 @@
 #include <stdint.h>
 
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "keypad.h"
@@ -12,13 +14,15 @@
 #define PCF_ADDR 0x20
 #define SDA_PIN 13
 #define SCL_PIN 14
-#define I2C_FREQUENCY_HZ 10000
+#define I2C_FREQUENCY_HZ 100000
 #define I2C_TIMEOUT_MS 100
 #define ROW_COUNT 5
 #define COLUMN_COUNT 10
 #define KEY_COUNT (ROW_COUNT * COLUMN_COUNT)
 #define ROW_SETTLE_US 100
 #define SCAN_INTERVAL_MS 5
+#define IDLE_SCAN_INTERVAL_MS 40
+#define INPUT_IDLE_TIMEOUT_US (5LL * 1000000)
 #define DEBOUNCE_US 25000
 #define ALL_PINS_RELEASED 0xFFFF
 
@@ -29,6 +33,35 @@ static const uint8_t COLUMN_PINS[COLUMN_COUNT] = {5, 6, 7, 14, 13, 12, 11, 10, 9
 static i2c_master_bus_handle_t bus;
 static i2c_master_dev_handle_t device;
 static QueueHandle_t event_queue;
+static SemaphoreHandle_t scan_mutex;
+static TaskHandle_t monitor_task;
+static bool paused;
+
+typedef struct {
+  bool candidate;
+  bool stable;
+  int64_t candidate_since_us;
+} board_key_state_t;
+
+static bool monitor_board_key(board_key_state_t* state, int64_t now) {
+  const bool pressed = gpio_get_level(BOARD_KEY_GPIO) == 0;
+  if (pressed != state->candidate) {
+    state->candidate = pressed;
+    state->candidate_since_us = now;
+  }
+
+  if (state->candidate != state->stable && now - state->candidate_since_us >= DEBOUNCE_US) {
+    state->stable = state->candidate;
+    if (state->stable) {
+      const key_event_t event = {.kind = KEY_SLEEP};
+      if (xQueueSend(event_queue, &event, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "Event queue full; dropped board KEY press");
+      }
+    }
+  }
+
+  return pressed || state->candidate || state->stable;
+}
 
 static void enqueue_key(unsigned key) {
   // cspell:ignore qwertyuiop asdfghjkl zxcvbnm
@@ -124,8 +157,20 @@ static void monitor_keys(void* argument) {
   int64_t candidate_since[KEY_COUNT] = {0};
   bool communication_failed = false;
   const TickType_t scan_delay = pdMS_TO_TICKS(SCAN_INTERVAL_MS) > 0 ? pdMS_TO_TICKS(SCAN_INTERVAL_MS) : 1;
+  const TickType_t idle_scan_delay = pdMS_TO_TICKS(IDLE_SCAN_INTERVAL_MS) > 0 ? pdMS_TO_TICKS(IDLE_SCAN_INTERVAL_MS) : 1;
+  int64_t last_activity_us = esp_timer_get_time();
+  board_key_state_t board_key = {0};
 
   while (true) {
+    xSemaphoreTake(scan_mutex, portMAX_DELAY);
+    if (paused) {
+      xSemaphoreGive(scan_mutex);
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      continue;
+    }
+
+    // The board KEY remains usable even when the matrix I2C bus fails.
+    const bool board_active = monitor_board_key(&board_key, esp_timer_get_time());
     uint64_t pressed;
     const esp_err_t result = scan_keys(device, &pressed);
     const int64_t now = esp_timer_get_time();
@@ -134,7 +179,8 @@ static void monitor_keys(void* argument) {
         ESP_LOGE(TAG, "I2C scan failed: %s", esp_err_to_name(result));
       }
       communication_failed = true;
-      vTaskDelay(scan_delay);
+      xSemaphoreGive(scan_mutex);
+      vTaskDelay(idle_scan_delay);
       continue;
     }
 
@@ -145,6 +191,12 @@ static void monitor_keys(void* argument) {
         candidate_since[key] = now;
       }
       communication_failed = false;
+    }
+
+    // Resume fast scanning on raw activity, before waiting for debounce.
+    // Keep scanning quickly through held keys and pending releases as well.
+    if (board_active || pressed != 0 || candidate != 0 || stable != 0) {
+      last_activity_us = now;
     }
 
     for (unsigned key = 0; key < KEY_COUNT; ++key) {
@@ -162,8 +214,36 @@ static void monitor_keys(void* argument) {
       }
     }
 
-    vTaskDelay(scan_delay);
+    xSemaphoreGive(scan_mutex);
+    vTaskDelay(now - last_activity_us >= INPUT_IDLE_TIMEOUT_US ? idle_scan_delay : scan_delay);
   }
+}
+
+static esp_err_t initialize_board_key(void) {
+  const gpio_config_t config = {
+      .pin_bit_mask = UINT64_C(1) << BOARD_KEY_GPIO,
+      .mode = GPIO_MODE_INPUT,
+      .pull_up_en = GPIO_PULLUP_ENABLE,
+      .pull_down_en = GPIO_PULLDOWN_DISABLE,
+      .intr_type = GPIO_INTR_DISABLE,
+  };
+  return gpio_config(&config);
+}
+
+esp_err_t keypad_pause(void) {
+  xSemaphoreTake(scan_mutex, portMAX_DELAY);
+  const esp_err_t result = write_ports(device, ALL_PINS_RELEASED);
+  paused = result == ESP_OK;
+  xSemaphoreGive(scan_mutex);
+  return result;
+}
+
+void keypad_resume(void) {
+  xSemaphoreTake(scan_mutex, portMAX_DELAY);
+  xQueueReset(event_queue);
+  paused = false;
+  xSemaphoreGive(scan_mutex);
+  xTaskNotifyGive(monitor_task);
 }
 
 esp_err_t keypad_start(QueueHandle_t events) {
@@ -172,6 +252,16 @@ esp_err_t keypad_start(QueueHandle_t events) {
   }
   if (bus != NULL) {
     return ESP_ERR_INVALID_STATE;
+  }
+
+  // Keep I2C lines released with pull-ups while the CPU sleeps.
+  esp_err_t result = gpio_sleep_sel_dis(SDA_PIN);
+  if (result != ESP_OK) {
+    return result;
+  }
+  result = gpio_sleep_sel_dis(SCL_PIN);
+  if (result != ESP_OK) {
+    return result;
   }
 
   event_queue = events;
@@ -183,7 +273,7 @@ esp_err_t keypad_start(QueueHandle_t events) {
       .glitch_ignore_cnt = 7,
       .flags.enable_internal_pullup = true,
   };
-  esp_err_t result = i2c_new_master_bus(&bus_config, &bus);
+  result = i2c_new_master_bus(&bus_config, &bus);
   if (result != ESP_OK) {
     return result;
   }
@@ -198,11 +288,25 @@ esp_err_t keypad_start(QueueHandle_t events) {
     result = write_ports(device, ALL_PINS_RELEASED);
   }
 
-  if (result == ESP_OK && xTaskCreate(monitor_keys, "keypad", 4096, NULL, 5, NULL) != pdPASS) {
+  if (result == ESP_OK) {
+    result = initialize_board_key();
+  }
+  if (result == ESP_OK) {
+    scan_mutex = xSemaphoreCreateMutex();
+    if (scan_mutex == NULL) {
+      result = ESP_ERR_NO_MEM;
+    }
+  }
+
+  if (result == ESP_OK && xTaskCreate(monitor_keys, "keypad", 4096, NULL, 5, &monitor_task) != pdPASS) {
     result = ESP_ERR_NO_MEM;
   }
 
   if (result != ESP_OK) {
+    if (scan_mutex != NULL) {
+      vSemaphoreDelete(scan_mutex);
+      scan_mutex = NULL;
+    }
     if (device != NULL) {
       i2c_master_bus_rm_device(device);
       device = NULL;

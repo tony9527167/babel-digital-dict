@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "driver/gpio.h"
 #include "esp_log.h"
 
 #include "display.h"
@@ -58,6 +59,15 @@ esp_err_t display_init(void) {
     return result;
   }
 
+  // Retain panel outputs when automatic sleep isolates other GPIOs.
+  const gpio_num_t pins[] = {config.mosi_io, config.sclk_io, config.dc_io, config.cs_io, config.reset_io};
+  for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); ++i) {
+    const esp_err_t result = gpio_sleep_sel_dis(pins[i]);
+    if (result != ESP_OK) {
+      return result;
+    }
+  }
+
   screen = u8g2_st7305_get_u8g2(&panel);
   u8g2_SetFontMode(screen, 1);
   u8g2_SetFontPosBaseline(screen);
@@ -72,6 +82,14 @@ void display_begin_frame(void) {
   u8g2_DrawBox(screen, 0, 0, u8g2_GetDisplayWidth(screen), u8g2_GetDisplayHeight(screen));
 
   u8g2_SetDrawColor(screen, COLOR_BLACK);
+}
+
+void display_sleep(void) {
+  display_begin_frame();
+  const int center_y = u8g2_GetDisplayHeight(screen) / 2;
+  display_text_line_aligned(screen, center_y, "SLEEPING ...", ALIGN_CENTER, FONT_LG);
+  display_text_line_aligned(screen, center_y + 2 * DISPLAY_LINE_HEIGHT, "Press KEY to wake", ALIGN_CENTER, FONT_SM);
+  u8g2_SendBuffer(screen);
 }
 
 void display_idle(const power_status_t* power) {
