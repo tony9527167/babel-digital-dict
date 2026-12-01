@@ -57,22 +57,26 @@ static bool validate_directories(void) {
       (uint64_t)state.entry_count * ENTRY_RECORD_SIZE != state.entry_data - state.entry_directory) {
     return false;
   }
+
   for (uint32_t i = 0; i < state.entry_count; ++i) {
     const size_t record = state.entry_directory + (size_t)i * ENTRY_RECORD_SIZE;
     if (read_u32(record + 4) == 0 || !range_within(read_u32(record), read_u32(record + 4), state.entry_data, state.size)) {
       return false;
     }
   }
+
   for (uint32_t i = 0; i < state.search_count; ++i) {
     const size_t record = state.search_directory + (size_t)i * SEARCH_RECORD_SIZE;
     if (read_u32(record + 4) == 0 || read_u32(record + 8) >= state.entry_count ||
         !range_within(read_u32(record), read_u32(record + 4), state.search_keys, state.entry_directory)) {
       return false;
     }
+
     if (i > 0 && compare_bytes(search_key(i - 1), search_key(i)) > 0) {
       return false;
     }
   }
+
   return true;
 }
 
@@ -84,6 +88,7 @@ esp_err_t dictionary_init(void) {
   if (read_u32(4) != 1 || read_u32(8) != 0) {
     return ESP_ERR_NOT_SUPPORTED;
   }
+
   state.entry_count = read_u32(12);
   state.search_count = read_u32(16);
   state.search_directory = read_u32(24);
@@ -94,6 +99,7 @@ esp_err_t dictionary_init(void) {
       state.entry_directory < state.search_keys || state.entry_data < state.entry_directory || state.entry_data > state.size || !validate_directories()) {
     return ESP_ERR_INVALID_SIZE;
   }
+
   state.ready = true;
   ESP_LOGI("dictionary", "Embedded DDDF: %lu entries, %lu search records, %u bytes", (unsigned long)state.entry_count, (unsigned long)state.search_count,
            (unsigned)state.size);
@@ -123,9 +129,11 @@ bool dictionary_get_sense(const dictionary_entry_t* entry, size_t group_index, s
       !dddf_array_get(senses, sense_index, &value)) {
     return false;
   }
+
   *sense = (dictionary_sense_t){.definition = text_field(value, "definition")};
   copy_field(group, "part_of_speech", sense->part_of_speech, sizeof(sense->part_of_speech));
   dddf_map_find(value, "examples", &sense->examples);
+
   return true;
 }
 
@@ -134,7 +142,9 @@ bool dictionary_get_example(const dictionary_sense_t* sense, size_t index, dicti
   if (!dddf_array_get(sense->examples, index, &example)) {
     return false;
   }
+
   *text = text_field(example, "text");
+
   return true;
 }
 
@@ -146,7 +156,9 @@ static bool load_entry(uint32_t id, cached_entry_t* cached) {
   if (cached->word[0] == '\0') {
     return false;
   }
+
   cached->entry = (dictionary_entry_t){.word = cached->word, .ipa = text_field(entry, "ipa"), .content = entry};
+
   return true;
 }
 
@@ -154,10 +166,12 @@ size_t dictionary_lookup(const char* prefix, const dictionary_entry_t** matches,
   if (!state.ready || prefix == NULL || matches == NULL || prefix[0] == '\0') {
     return 0;
   }
+
   const dddf_value_t query = {(const uint8_t*)prefix, strlen(prefix)};
   if (query.size < DICTIONARY_MIN_QUERY_LENGTH) {
     return 0;
   }
+
   uint32_t low = 0;
   uint32_t high = state.search_count;
   while (low < high) {
@@ -168,6 +182,7 @@ size_t dictionary_lookup(const char* prefix, const dictionary_entry_t** matches,
       high = middle;
     }
   }
+
   const size_t limit = capacity < DICTIONARY_MATCH_CAPACITY ? capacity : DICTIONARY_MATCH_CAPACITY;
   size_t count = 0;
   for (uint32_t i = low; i < state.search_count && count < limit; ++i) {
@@ -175,15 +190,18 @@ size_t dictionary_lookup(const char* prefix, const dictionary_entry_t** matches,
     if (key.size < query.size || memcmp(key.data, query.data, query.size) != 0) {
       break;
     }
+
     const uint32_t id = read_u32(state.search_directory + (size_t)i * SEARCH_RECORD_SIZE + 8);
     bool duplicate = false;
     for (size_t j = 0; j < count; ++j) {
       duplicate = duplicate || cache[j].id == id;
     }
+
     if (!duplicate && load_entry(id, &cache[count])) {
       matches[count] = &cache[count].entry;
       ++count;
     }
   }
+
   return count;
 }

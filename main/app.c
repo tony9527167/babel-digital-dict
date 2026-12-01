@@ -55,6 +55,7 @@ static size_t lookup_matches(const app_state_t* state, const dictionary_entry_t*
   if (state->length < DICTIONARY_MIN_QUERY_LENGTH) {
     return 0;
   }
+
   return dictionary_lookup(state->query, matches, DICTIONARY_MATCH_CAPACITY);
 }
 
@@ -63,6 +64,7 @@ static bool handle_detail_key(app_state_t* state, const key_event_t* event) {
     state->mode = APP_MODE_LOOKUP;
     return true;
   }
+
   int step = 0;
   switch (event->kind) {
     case KEY_UP:
@@ -80,10 +82,18 @@ static bool handle_detail_key(app_state_t* state, const key_event_t* event) {
     default:
       return false;
   }
+
   int scroll = state->detail_scroll + step;
-  if (scroll < 0) scroll = 0;
-  if (scroll > state->detail_max_scroll) scroll = state->detail_max_scroll;
-  if (scroll == state->detail_scroll) return false;
+  if (scroll < 0) {
+    scroll = 0;
+  }
+  if (scroll > state->detail_max_scroll) {
+    scroll = state->detail_max_scroll;
+  }
+  if (scroll == state->detail_scroll) {
+    return false;
+  }
+
   state->detail_scroll = scroll;
   return true;
 }
@@ -109,6 +119,7 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     if (state->selected >= count) {
       return false;
     }
+
     state->detail_scroll = 0;
     state->detail_max_scroll = display_detail_max_scroll(matches[state->selected]);
     state->mode = APP_MODE_DETAIL;
@@ -147,7 +158,10 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
     const size_t count = lookup_matches(state, matches);
     const size_t selected = display_lookup_page_selection(matches, count, state->lookup_first, event->kind == KEY_RIGHT);
-    if (selected == state->selected) return false;
+    if (selected == state->selected) {
+      return false;
+    }
+
     state->selected = selected;
     state->lookup_first = selected;
     return true;
@@ -187,6 +201,7 @@ static void render(app_state_t* state, const power_status_t* power) {
     display_detail(matches[state->selected], state->detail_scroll);
     return;
   }
+
   display_lookup(state->query, matches, count, state->selected, &state->lookup_first, state->cursor_visible);
 }
 
@@ -210,6 +225,7 @@ void app_run(void) {
     if (state.mode == APP_MODE_LOOKUP && state.next_cursor_blink < next_deadline) {
       next_deadline = state.next_cursor_blink;
     }
+
     if (xQueueReceive(events, &event, wait_until(next_deadline)) == pdTRUE) {
       needs_render = handle_key(&state, &event);
     }
@@ -225,6 +241,7 @@ void app_run(void) {
       state.cursor_visible = true;
       state.next_cursor_blink = now + CURSOR_BLINK_INTERVAL_US;
     }
+
     if (needs_render) {
       render(&state, &power);
     } else if (state.mode == APP_MODE_LOOKUP && now >= state.next_cursor_blink) {

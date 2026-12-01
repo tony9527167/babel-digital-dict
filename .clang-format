@@ -51,6 +51,11 @@ SeparateDefinitionBlocks: Always
 DerivePointerAlignment: false
 PointerAlignment: Left
 
+InsertBraces: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+
 BreakBeforeBraces: Attach
 AllowShortFunctionsOnASingleLine: Inline
 SpacesInParentheses: false

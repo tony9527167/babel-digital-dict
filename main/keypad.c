@@ -69,6 +69,7 @@ static void enqueue_key(unsigned key) {
         return;
     }
   }
+
   if (xQueueSend(event_queue, &event, 0) != pdTRUE) {
     ESP_LOGW(TAG, "Event queue full; dropped key (%u,%u)", row + 1, column + 1);
   }
@@ -90,6 +91,7 @@ static esp_err_t scan_keys(i2c_master_dev_handle_t device, uint64_t* pressed) {
     if (result != ESP_OK) {
       break;
     }
+
     esp_rom_delay_us(ROW_SETTLE_US);
 
     uint8_t bytes[2];
@@ -97,6 +99,7 @@ static esp_err_t scan_keys(i2c_master_dev_handle_t device, uint64_t* pressed) {
     if (result != ESP_OK) {
       break;
     }
+
     const uint16_t inputs = (uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8);
     for (unsigned column = 0; column < COLUMN_COUNT; ++column) {
       if ((inputs & (UINT16_C(1) << COLUMN_PINS[column])) == 0) {
@@ -130,6 +133,7 @@ static void monitor_keys(void* argument) {
       vTaskDelay(scan_delay);
       continue;
     }
+
     if (communication_failed) {
       ESP_LOGI(TAG, "I2C restored");
       candidate = pressed;
@@ -145,6 +149,7 @@ static void monitor_keys(void* argument) {
         candidate ^= mask;
         candidate_since[key] = now;
       }
+
       if (((candidate ^ stable) & mask) && now - candidate_since[key] >= DEBOUNCE_US) {
         stable ^= mask;
         if (stable & mask) {
@@ -152,6 +157,7 @@ static void monitor_keys(void* argument) {
         }
       }
     }
+
     vTaskDelay(scan_delay);
   }
 }
@@ -187,9 +193,11 @@ esp_err_t keypad_start(QueueHandle_t events) {
   if (result == ESP_OK) {
     result = write_ports(device, ALL_PINS_RELEASED);
   }
+
   if (result == ESP_OK && xTaskCreate(monitor_keys, "keypad", 4096, NULL, 5, NULL) != pdPASS) {
     result = ESP_ERR_NO_MEM;
   }
+
   if (result != ESP_OK) {
     if (device != NULL) {
       i2c_master_bus_rm_device(device);
@@ -199,6 +207,7 @@ esp_err_t keypad_start(QueueHandle_t events) {
     bus = NULL;
     return result;
   }
+
   ESP_LOGI(TAG, "Scanning 5x10 keypad at 0x%02X", PCF_ADDR);
   return ESP_OK;
 }

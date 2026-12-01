@@ -28,16 +28,19 @@ static esp_err_t initialize_adc(void) {
   if (result != ESP_OK) {
     return result;
   }
+
   const adc_oneshot_chan_cfg_t channel = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12};
   result = adc_oneshot_config_channel(adc, ADC_CHANNEL_3, &channel);
   if (result == ESP_OK) {
     const adc_cali_curve_fitting_config_t config = {.unit_id = ADC_UNIT_1, .chan = ADC_CHANNEL_3, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12};
     result = adc_cali_create_scheme_curve_fitting(&config, &calibration);
   }
+
   if (result != ESP_OK) {
     adc_oneshot_del_unit(adc);
     adc = NULL;
   }
+
   return result;
 }
 
@@ -54,13 +57,16 @@ static esp_err_t read_battery_mv(int* battery_mv) {
     if (result != ESP_OK) {
       return result;
     }
+
     int millivolts;
     result = adc_cali_raw_to_voltage(calibration, raw, &millivolts);
     if (result != ESP_OK) {
       return result;
     }
+
     total_mv += millivolts;
   }
+
   // GPIO4 / ADC1_CH3: 200k upper + 100k lower divider, per schematic.
   *battery_mv = total_mv * BATTERY_DIVIDER_RATIO / (int)BATTERY_SAMPLE_COUNT;
   return ESP_OK;
@@ -86,12 +92,15 @@ power_status_t power_read(void) {
   const esp_err_t result = read_battery_mv(&battery_mv);
   if (result != ESP_OK) {
     ESP_LOGW("power", "Battery ADC unavailable: %s", esp_err_to_name(result));
+
     return status;
   }
+
   ESP_LOGI("power", "BAT_ADC: %d mV (voltage-based capacity estimate)", battery_mv);
   if (status.battery_presence_known && !status.battery_present) {
     return status;
   }
+
   if (battery_mv >= BATTERY_MIN_VALID_MV && battery_mv <= BATTERY_MAX_VALID_MV) {
     int percent = (battery_mv - BATTERY_EMPTY_MV) * BATTERY_FULL_PERCENT / (BATTERY_FULL_MV - BATTERY_EMPTY_MV);
     if (percent < BATTERY_MIN_PERCENT) {
@@ -101,5 +110,6 @@ power_status_t power_read(void) {
     }
     status.capacity_percent = percent;
   }
+
   return status;
 }
