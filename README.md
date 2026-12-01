@@ -20,6 +20,8 @@ After [assembling the hardware](./docs/build-the-hardware.md) and
 4. Press `0` to view the selected definition and examples with available Simplified
    Chinese translations. Press LEFT/RIGHT to page through the popup; press any other key to close.
 5. Press BACK to return to the list, or SYSTEM to return to IDLE.
+6. After 2 minutes without a key press, any mode automatically returns to the launch
+   screen (IDLE), clearing the current search.
 
 ## Hardware
 

@@ -8,7 +8,8 @@
 #include "keypad.h"
 #include "power.h"
 
-static const int64_t POWER_REFRESH_INTERVAL_US = 60LL * 1000000;  // 1 minute
+static const int64_t POWER_REFRESH_INTERVAL_US = 600LL * 1000000;  // 10 minute
+static const int64_t INPUT_TIMEOUT_US = 2LL * 60 * 1000000;        // 2 minutes
 
 static const int64_t CURSOR_BLINK_INTERVAL_US = 500000;  // 500 ms per phase
 
@@ -293,19 +294,29 @@ void app_run(void) {
   ESP_ERROR_CHECK(keypad_start(events));
 
   app_state_t state = {.mode = APP_MODE_IDLE};
+  int64_t input_deadline = esp_timer_get_time() + INPUT_TIMEOUT_US;
   for (;;) {
     key_event_t event;
     bool needs_render = false;
     int64_t next_deadline = next_power_refresh;
+    if (state.mode != APP_MODE_IDLE && input_deadline < next_deadline) {
+      next_deadline = input_deadline;
+    }
     if (state.mode == APP_MODE_LOOKUP && state.next_cursor_blink < next_deadline) {
       next_deadline = state.next_cursor_blink;
     }
 
     if (xQueueReceive(events, &event, wait_until(next_deadline)) == pdTRUE) {
+      input_deadline = esp_timer_get_time() + INPUT_TIMEOUT_US;
       needs_render = handle_key(&state, &event);
     }
 
     const int64_t now = esp_timer_get_time();
+    if (state.mode != APP_MODE_IDLE && now >= input_deadline) {
+      state = (app_state_t){.mode = APP_MODE_IDLE};
+      needs_render = true;
+    }
+
     if (now >= next_power_refresh) {
       power = power_read();
       next_power_refresh = now + POWER_REFRESH_INTERVAL_US;
