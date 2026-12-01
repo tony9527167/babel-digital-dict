@@ -19,7 +19,7 @@ enum {
   KEY_QUEUE_CAPACITY = 16,
 };
 
-typedef enum { APP_MODE_IDLE, APP_MODE_LOOKUP, APP_MODE_DETAIL } app_mode_t;
+typedef enum { APP_MODE_IDLE, APP_MODE_LOOKUP, APP_MODE_DETAIL, APP_MODE_POPUP } app_mode_t;
 
 typedef struct {
   app_mode_t mode;
@@ -29,8 +29,17 @@ typedef struct {
   size_t lookup_first;
   bool cursor_visible;
   int64_t next_cursor_blink;
+  size_t selected_sense;
+
+  struct {
+    int scroll;
+    int max_scroll;
+    int page_height;
+  } popup;
+
   int detail_scroll;
   int detail_max_scroll;
+  int detail_page_height;
 } app_state_t;
 
 static bool append_letter(app_state_t* state, char letter) {
@@ -65,19 +74,49 @@ static bool handle_detail_key(app_state_t* state, const key_event_t* event) {
     return true;
   }
 
-  int step = 0;
+  const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+  const size_t count = lookup_matches(state, matches);
+  if (state->selected >= count) {
+    return false;
+  }
+
+  const dictionary_entry_t* entry = matches[state->selected];
+  if (event->kind == KEY_DIGIT && event->letter == '0') {
+    dictionary_sense_t sense;
+    if (!dictionary_get_sense_at(entry, state->selected_sense, &sense)) {
+      return false;
+    }
+
+    state->popup.scroll = 0;
+    state->popup.max_scroll = display_sense_popup_max_scroll(&sense);
+    state->popup.page_height = display_sense_popup_page_height();
+    state->mode = APP_MODE_POPUP;
+    return true;
+  }
+
+  if (event->kind == KEY_UP || event->kind == KEY_DOWN) {
+    if (event->kind == KEY_UP && state->selected_sense == 0) {
+      return false;
+    }
+
+    const size_t next = event->kind == KEY_DOWN ? state->selected_sense + 1 : state->selected_sense - 1;
+    dictionary_sense_t sense;
+    if (!dictionary_get_sense_at(entry, next, &sense)) {
+      return false;
+    }
+
+    state->selected_sense = next;
+    state->detail_scroll = display_detail_selection_scroll(entry, next, state->detail_scroll);
+    return true;
+  }
+
+  int step;
   switch (event->kind) {
-    case KEY_UP:
-      step = -22;
-      break;
-    case KEY_DOWN:
-      step = 22;
-      break;
     case KEY_LEFT:
-      step = -display_detail_page_height();
+      step = -state->detail_page_height;
       break;
     case KEY_RIGHT:
-      step = display_detail_page_height();
+      step = state->detail_page_height;
       break;
     default:
       return false;
@@ -98,8 +137,34 @@ static bool handle_detail_key(app_state_t* state, const key_event_t* event) {
   return true;
 }
 
+static bool handle_popup_key(app_state_t* state, const key_event_t* event) {
+  if (event->kind != KEY_LEFT && event->kind != KEY_RIGHT) {
+    state->mode = APP_MODE_DETAIL;
+    return true;
+  }
+
+  const int step = event->kind == KEY_RIGHT ? state->popup.page_height : -state->popup.page_height;
+  int scroll = state->popup.scroll + step;
+  if (scroll < 0) {
+    scroll = 0;
+  }
+  if (scroll > state->popup.max_scroll) {
+    scroll = state->popup.max_scroll;
+  }
+  if (scroll == state->popup.scroll) {
+    return false;
+  }
+
+  state->popup.scroll = scroll;
+  return true;
+}
+
 // Return true only when the event changes visible state.
 static bool handle_key(app_state_t* state, const key_event_t* event) {
+  if (state->mode == APP_MODE_POPUP) {
+    return handle_popup_key(state, event);
+  }
+
   if (event->kind == KEY_SYSTEM) {
     if (state->mode == APP_MODE_IDLE) {
       return false;
@@ -120,8 +185,10 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
       return false;
     }
 
+    state->selected_sense = 0;
     state->detail_scroll = 0;
     state->detail_max_scroll = display_detail_max_scroll(matches[state->selected]);
+    state->detail_page_height = display_detail_page_height(matches[state->selected]);
     state->mode = APP_MODE_DETAIL;
     return true;
   }
@@ -197,8 +264,16 @@ static void render(app_state_t* state, const power_status_t* power) {
 
   const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
   const size_t count = lookup_matches(state, matches);
+  if (state->mode == APP_MODE_POPUP && state->selected < count) {
+    dictionary_sense_t sense;
+    if (dictionary_get_sense_at(matches[state->selected], state->selected_sense, &sense)) {
+      display_sense_popup(&sense, state->popup.scroll);
+    }
+    return;
+  }
+
   if (state->mode == APP_MODE_DETAIL && state->selected < count) {
-    display_detail(matches[state->selected], state->detail_scroll);
+    display_detail(matches[state->selected], state->detail_scroll, state->selected_sense);
     return;
   }
 

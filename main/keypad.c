@@ -36,7 +36,10 @@ static void enqueue_key(unsigned key) {
   const unsigned row = key / COLUMN_COUNT;
   const unsigned column = key % COLUMN_COUNT;
   key_event_t event = {0};
-  if (row >= 1 && row <= 3 && letters[row - 1][column] != '\0') {
+  if (row == 0) {
+    event.kind = KEY_DIGIT;
+    event.letter = column == 9 ? '0' : '1' + column;
+  } else if (row >= 1 && row <= 3 && letters[row - 1][column] != '\0') {
     event.kind = KEY_LETTER;
     event.letter = letters[row - 1][column];
   } else {
@@ -66,7 +69,8 @@ static void enqueue_key(unsigned key) {
         event.kind = KEY_DOWN;
         break;
       default:
-        return;
+        event.kind = KEY_OTHER;
+        break;
     }
   }
 

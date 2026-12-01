@@ -123,6 +123,15 @@ static dictionary_text_t text_field(dddf_value_t map, const char* key) {
   return text;
 }
 
+static dictionary_text_t chinese_translation(dddf_value_t map) {
+  dddf_value_t translations;
+  if (!dddf_map_find(map, "translations", &translations)) {
+    return (dictionary_text_t){0};
+  }
+
+  return text_field(translations, "zh-CN");
+}
+
 bool dictionary_get_sense(const dictionary_entry_t* entry, size_t group_index, size_t sense_index, dictionary_sense_t* sense) {
   dddf_value_t groups, group, senses, value;
   if (!dddf_map_find(entry->content, "parts_of_speech", &groups) || !dddf_array_get(groups, group_index, &group) || !dddf_map_find(group, "senses", &senses) ||
@@ -130,7 +139,7 @@ bool dictionary_get_sense(const dictionary_entry_t* entry, size_t group_index, s
     return false;
   }
 
-  *sense = (dictionary_sense_t){.definition = text_field(value, "definition")};
+  *sense = (dictionary_sense_t){.definition = text_field(value, "definition"), .translation = chinese_translation(value)};
   copy_field(group, "part_of_speech", sense->part_of_speech, sizeof(sense->part_of_speech));
   dddf_map_find(value, "examples", &sense->examples);
 
@@ -145,6 +154,29 @@ bool dictionary_get_example(const dictionary_sense_t* sense, size_t index, dicti
 
   *text = text_field(example, "text");
 
+  return true;
+}
+
+bool dictionary_get_sense_at(const dictionary_entry_t* entry, size_t ordinal, dictionary_sense_t* sense) {
+  for (size_t group = 0; dictionary_get_sense(entry, group, 0, sense); ++group) {
+    for (size_t index = 0; dictionary_get_sense(entry, group, index, sense); ++index) {
+      if (ordinal == 0) {
+        return true;
+      }
+      --ordinal;
+    }
+  }
+
+  return false;
+}
+
+bool dictionary_get_example_translation(const dictionary_sense_t* sense, size_t index, dictionary_text_t* text) {
+  dddf_value_t example;
+  if (!dddf_array_get(sense->examples, index, &example)) {
+    return false;
+  }
+
+  *text = chinese_translation(example);
   return true;
 }
 

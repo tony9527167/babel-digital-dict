@@ -16,7 +16,10 @@ After [assembling the hardware](./docs/build-the-hardware.md) and
 
 1. Type a word prefix to search the embedded IELTS dictionary.
 2. Press ENTER to see its meaning and example sentence.
-3. Press BACK to return to the list, or SYSTEM to return to IDLE.
+3. In DETAIL mode, press UP/DOWN to select a sense and LEFT/RIGHT to page.
+4. Press `0` to view the selected definition and examples with available Simplified
+   Chinese translations. Press LEFT/RIGHT to page through the popup; press any other key to close.
+5. Press BACK to return to the list, or SYSTEM to return to IDLE.
 
 ## Hardware
 

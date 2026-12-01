@@ -5,7 +5,10 @@ idf_component_register(
     "dictionary.c"
     "dddf_msgpack.c"
     "display.c"
+    "display_detail.c"
+    "display_popup.c"
     "display_text.c"
+    "font_ipa.c"
     "keypad.c"
     "power.c"
 

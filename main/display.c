@@ -4,25 +4,18 @@
 #include "esp_log.h"
 
 #include "display.h"
+#include "display_internal.h"
 #include "display_text.h"
 #include "display_theme.h"
 #include "u8g2_st7305.h"
 #include "version.h"
 
 static u8g2_st7305_t panel;
-static u8g2_t* screen;
+u8g2_t* screen;
 
 #define ROTATE_SCREEN_180_DEGREES 1
 
-enum {
-  LOOKUP_QUERY_BASELINE = 26,
-  LOOKUP_DIVIDER_Y = 36,
-  LOOKUP_BODY_TOP = 40,
-  LOOKUP_FIRST_BASELINE = 58,
-  DETAIL_BODY_TOP = 40,
-  DETAIL_FIRST_BASELINE = 58,
-  LOOKUP_DEFINITION_MAX_LINES = 2
-};
+enum { LOOKUP_QUERY_BASELINE = 26, LOOKUP_DIVIDER_Y = 36, LOOKUP_BODY_TOP = 40, LOOKUP_FIRST_BASELINE = 58, LOOKUP_DEFINITION_MAX_LINES = 2 };
 
 static const char* power_source_label(power_source_t source) {
   switch (source) {
@@ -55,7 +48,7 @@ esp_err_t display_init(void) {
   return ESP_OK;
 }
 
-static void begin_frame(void) {
+void display_begin_frame(void) {
   u8g2_ClearBuffer(screen);
 
   // This panel maps set pixels to white; draw black text on a white frame.
@@ -73,7 +66,7 @@ void display_idle(const power_status_t* power) {
     snprintf(capacity, sizeof(capacity), "%d%%", power->capacity_percent);
   }
 
-  begin_frame();
+  display_begin_frame();
 
   char power_status[40];
   snprintf(power_status, sizeof(power_status), "%s %s", power_source_label(power->source), capacity);
@@ -99,7 +92,7 @@ void display_idle(const power_status_t* power) {
   ESP_LOGI("display", "%s | %s", power_status, slogan);
 }
 
-static const char* part_of_speech_label(const char* name) {
+const char* display_part_of_speech_label(const char* name) {
   static const struct {
     const char* name;
     const char* label;
@@ -135,13 +128,13 @@ static text_viewport_t body_viewport(bool draw, int offset) {
   return (text_viewport_t){.screen = screen, .top = 68, .bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT, .offset = offset, .draw = draw};
 }
 
-static void draw_footer(const char* hint) {
+void display_draw_footer(const char* hint) {
   u8g2_SetFont(screen, FONT_XS);
   const int baseline = u8g2_GetDisplayHeight(screen) - DISPLAY_PADDING_BOTTOM + u8g2_GetDescent(screen);
   display_text_line_aligned(screen, baseline, hint, ALIGN_LEFT, FONT_XS);
 }
 
-static void draw_lookup_word(const char* word, int x, int baseline, bool selected) {
+void display_draw_word(const char* word, int x, int baseline, bool selected) {
   u8g2_SetFont(screen, FONT_MD);
   if (selected) {
     const int ascent = u8g2_GetAscent(screen);
@@ -168,7 +161,7 @@ static int layout_lookup_entry(const dictionary_entry_t* entry, int baseline, bo
   const int word_x = 28;
   const int sense_x = word_x + display_text_width(screen, "  ", FONT_SM);
   if (draw) {
-    draw_lookup_word(entry->word, word_x, baseline, selected);
+    display_draw_word(entry->word, word_x, baseline, selected);
   }
 
   int y = baseline + DISPLAY_LINE_HEIGHT;
@@ -179,11 +172,11 @@ static int layout_lookup_entry(const dictionary_entry_t* entry, int baseline, bo
     }
 
     char prefix[48];
-    snprintf(prefix, sizeof(prefix), "%s ", part_of_speech_label(sense.part_of_speech));
+    snprintf(prefix, sizeof(prefix), "%s ", display_part_of_speech_label(sense.part_of_speech));
 
     const int definition_x = sense_x + display_text_width(screen, prefix, FONT_SM);
     if (draw) {
-      const int label_width = display_text_width(screen, part_of_speech_label(sense.part_of_speech), FONT_SM);
+      const int label_width = display_text_width(screen, display_part_of_speech_label(sense.part_of_speech), FONT_SM);
       const int ascent = u8g2_GetAscent(screen);
       const int descent = u8g2_GetDescent(screen);
       u8g2_DrawBox(screen, sense_x - 1, y - ascent - 1, label_width + 2, ascent - descent + 2);
@@ -261,7 +254,7 @@ void display_lookup_cursor(const char* query, bool visible) {
 }
 
 void display_lookup(const char* query, const dictionary_entry_t* const* matches, size_t count, size_t selected, size_t* first_visible, bool cursor_visible) {
-  begin_frame();
+  display_begin_frame();
   draw_lookup_query(query, cursor_visible);
   u8g2_DrawHLine(screen, DISPLAY_PADDING_LEFT, LOOKUP_DIVIDER_Y, u8g2_GetDisplayWidth(screen) - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT));
 
@@ -297,92 +290,6 @@ void display_lookup(const char* query, const dictionary_entry_t* const* matches,
     display_text_line(screen, DISPLAY_PADDING_LEFT, top, "No matches", FONT_XS);
   }
 
-  draw_footer("UP/DOWN: select  LEFT/RIGHT: page  EN: open");
-  u8g2_SendBuffer(screen);
-}
-
-static void draw_detail_part_of_speech(const text_viewport_t* viewport, int y, const char* label) {
-  const int baseline = y - viewport->offset;
-  if (!viewport->draw || baseline < viewport->top || baseline >= viewport->bottom) {
-    return;
-  }
-
-  const int width = display_text_width(screen, label, FONT_SM);
-  const int ascent = u8g2_GetAscent(screen);
-  const int descent = u8g2_GetDescent(screen);
-  u8g2_DrawBox(screen, DISPLAY_PADDING_LEFT - 1, baseline - ascent - 1, width + 2, ascent - descent + 2);
-  u8g2_SetDrawColor(screen, COLOR_WHITE);
-  display_text_line(screen, DISPLAY_PADDING_LEFT, baseline, label, FONT_SM);
-
-  u8g2_SetDrawColor(screen, COLOR_BLACK);
-}
-
-static int layout_detail(const dictionary_entry_t* entry, bool draw, int scroll) {
-  text_viewport_t viewport = body_viewport(draw, scroll);
-  viewport.top = DETAIL_BODY_TOP;
-
-  int y = DETAIL_FIRST_BASELINE;
-  for (size_t group = 0;; ++group) {
-    dictionary_sense_t sense;
-    if (!dictionary_get_sense(entry, group, 0, &sense)) {
-      break;
-    }
-
-    for (size_t index = 0; dictionary_get_sense(entry, group, index, &sense); ++index) {
-      char prefix[48];
-      snprintf(prefix, sizeof(prefix), "%s ", part_of_speech_label(sense.part_of_speech));
-
-      const int definition_height = display_paragraph(&viewport, DISPLAY_PADDING_LEFT, y, FONT_SM, prefix, sense.definition, group == 0 ? SIZE_MAX : 2);
-      draw_detail_part_of_speech(&viewport, y, part_of_speech_label(sense.part_of_speech));
-      y += definition_height;
-
-      dictionary_text_t example;
-      for (size_t i = 0; dictionary_get_example(&sense, i, &example); ++i) {
-        y += display_paragraph(&viewport, 24, y, FONT_MD_BOLD, "", example, SIZE_MAX);
-      }
-      y += 6;
-    }
-    y += 6;
-  }
-
-  return y;
-}
-
-int display_detail_max_scroll(const dictionary_entry_t* entry) {
-  const int end = layout_detail(entry, false, 0);
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
-  return end > bottom ? end - bottom : 0;
-}
-
-int display_detail_page_height(void) {
-  const int height = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT - DETAIL_BODY_TOP;
-  return height / DISPLAY_LINE_HEIGHT * DISPLAY_LINE_HEIGHT;
-}
-
-static void draw_detail_header(const dictionary_entry_t* entry) {
-  const int width = u8g2_GetDisplayWidth(screen);
-  const int word_width =
-      display_text_truncated(screen, DISPLAY_PADDING_LEFT, 26, entry->word, FONT_MD, (width - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT)) / 2);
-  const int separator_x = DISPLAY_PADDING_LEFT + word_width;
-  const char* separator = "  |  ";
-  display_text_line(screen, separator_x, 26, separator, FONT_SM);
-
-  const int ipa_x = separator_x + display_text_width(screen, separator, FONT_SM);
-  text_viewport_t header = {.screen = screen, .top = 0, .bottom = DETAIL_BODY_TOP, .draw = true};
-  display_paragraph(&header, ipa_x, 26, FONT_SM, "", entry->ipa, 1);
-}
-
-void display_detail(const dictionary_entry_t* entry, int scroll) {
-  begin_frame();
-  draw_detail_header(entry);
-  u8g2_DrawHLine(screen, DISPLAY_PADDING_LEFT, 36, u8g2_GetDisplayWidth(screen) - (DISPLAY_PADDING_LEFT + DISPLAY_PADDING_RIGHT));
-
-  const int bottom = u8g2_GetDisplayHeight(screen) - DISPLAY_FOOTER_HEIGHT;
-  u8g2_SetClipWindow(screen, 0, DETAIL_BODY_TOP, u8g2_GetDisplayWidth(screen), bottom);
-  layout_detail(entry, true, scroll);
-
-  u8g2_SetMaxClipWindow(screen);
-
-  draw_footer("BK: back  UP/DOWN: scroll  LEFT/RIGHT: page");
+  display_draw_footer("UP/DOWN: select  LEFT/RIGHT: page  EN: open");
   u8g2_SendBuffer(screen);
 }

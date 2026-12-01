@@ -13,13 +13,17 @@ typedef dddf_value_t dictionary_text_t;
 
 typedef struct {
   dictionary_text_t definition;
+  dictionary_text_t translation;
   dddf_value_t examples;
   char part_of_speech[32];
 } dictionary_sense_t;
 
 typedef struct {
   const char* word;
+
+  // The `ipa` field always UK International Phonetic Alphabet representation in DDDC version 1.0.
   dictionary_text_t ipa;
+
   dddf_value_t content;
 } dictionary_entry_t;
 
@@ -32,3 +36,7 @@ size_t dictionary_lookup(const char* prefix, const dictionary_entry_t** matches,
 // Access full text directly in flash, in source group/sense/example order.
 bool dictionary_get_sense(const dictionary_entry_t* entry, size_t group_index, size_t sense_index, dictionary_sense_t* sense);
 bool dictionary_get_example(const dictionary_sense_t* sense, size_t index, dictionary_text_t* text);
+
+// Sense ordinal follows source group/sense order.
+bool dictionary_get_sense_at(const dictionary_entry_t* entry, size_t ordinal, dictionary_sense_t* sense);
+bool dictionary_get_example_translation(const dictionary_sense_t* sense, size_t index, dictionary_text_t* text);

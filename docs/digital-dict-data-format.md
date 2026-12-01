@@ -171,6 +171,9 @@ without brackets: `C` = countable, `U` = uncountable or singular, `I` = intransi
 `T` = transitive. Listing `I` and `T` allows either use. Keep usage labels such as
 `informal` or `legal` in `labels`.
 
+The `ipa` field always contains the UK International Phonetic Alphabet (IPA)
+representation in DDDF v1 and compact DDDC v1.
+
 Use UTF-8, LF and two-space YAML indentation. Double-quote all `ipa` values.
 Lists preserve display order.
 Headwords, source IDs and sense IDs must be unique within their respective scopes;

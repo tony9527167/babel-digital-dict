@@ -18,9 +18,8 @@ static size_t character_bytes(const uint8_t* text, size_t remaining) {
 
 // Helvetica lacks IPA glyphs. Preserve its metrics for supported characters,
 // using Unifont's extended glyphs only where the requested font has no glyph.
-static int render_text(u8g2_t* screen, int x, int baseline, const char* text, const uint8_t* font, bool draw) {
+static int render_text(u8g2_t* screen, int x, int baseline, const char* text, const uint8_t* font, bool draw, size_t remaining) {
   int advance = 0;
-  size_t remaining = strlen(text);
   while (remaining > 0) {
     const size_t bytes = character_bytes((const uint8_t*)text, remaining);
     char character[5] = {0};
@@ -30,6 +29,10 @@ static int render_text(u8g2_t* screen, int x, int baseline, const char* text, co
     int width = u8g2_GetUTF8Width(screen, character);
     if (width == 0) {
       u8g2_SetFont(screen, u8g2_font_unifont_t_extended);
+      width = u8g2_GetUTF8Width(screen, character);
+    }
+    if (width == 0) {
+      u8g2_SetFont(screen, FONT_CJK);
       width = u8g2_GetUTF8Width(screen, character);
     }
     if (width == 0) {
@@ -51,12 +54,16 @@ static int render_text(u8g2_t* screen, int x, int baseline, const char* text, co
   return advance;
 }
 
+int display_text_value_width(u8g2_t* screen, dictionary_text_t text, const uint8_t* font) {
+  return render_text(screen, 0, 0, (const char*)text.data, font, false, text.size);
+}
+
 int display_text_width(u8g2_t* screen, const char* text, const uint8_t* font) {
-  return render_text(screen, 0, 0, text, font, false);
+  return render_text(screen, 0, 0, text, font, false, strlen(text));
 }
 
 void display_text_line(u8g2_t* screen, int x, int baseline, const char* text, const uint8_t* font) {
-  render_text(screen, x, baseline, text, font, true);
+  render_text(screen, x, baseline, text, font, true, strlen(text));
 }
 
 void display_text_line_aligned(u8g2_t* screen, int baseline, const char* text, text_align_t align, const uint8_t* font) {
@@ -182,8 +189,15 @@ int display_paragraph(const text_viewport_t* viewport, int x, int y, const uint8
     }
 
     const int baseline = y + (int)lines * DISPLAY_LINE_HEIGHT - viewport->offset;
-    if (viewport->draw && baseline >= viewport->top && baseline < viewport->bottom) {
+    u8g2_SetFont(viewport->screen, font);
+    if (viewport->draw && baseline - u8g2_GetDescent(viewport->screen) >= viewport->top && baseline - u8g2_GetAscent(viewport->screen) < viewport->bottom) {
+      if (viewport->highlight) {
+        u8g2_SetDrawColor(viewport->screen, COLOR_BLACK);
+        u8g2_DrawBox(viewport->screen, x - 2, baseline - 16, u8g2_GetDisplayWidth(viewport->screen) - x - DISPLAY_PADDING_RIGHT + 4, DISPLAY_LINE_HEIGHT);
+        u8g2_SetDrawColor(viewport->screen, COLOR_WHITE);
+      }
       display_text_line(viewport->screen, x, baseline, line, font);
+      u8g2_SetDrawColor(viewport->screen, COLOR_BLACK);
     }
 
     ++lines;
