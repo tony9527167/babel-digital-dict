@@ -11,9 +11,9 @@ Design goals:
 
 ## Photos
 
-![overview front](assets\1-overview-front.jpg)
-![overview back](assets\1-overview-back.jpg)
-![overview side](assets\1-overview-side.jpg)
+<img src="assets/1-overview-front.jpg" alt="overview front" width="200">
+<img src="assets/2-overview-back.jpg" alt="overview back" width="200">
+<img src="assets/3-overview-side.jpg" alt="overview side" width="200">
 
 ## Try it
 
