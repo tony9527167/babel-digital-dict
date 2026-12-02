@@ -9,6 +9,12 @@ Design goals:
 - low power consumption and responsive lookup
 - low cost
 
+## Photos
+
+![overview front](assets\1-overview-front.jpg)
+![overview back](assets\1-overview-back.jpg)
+![overview side](assets\1-overview-side.jpg)
+
 ## Try it
 
 After [assembling the hardware](./docs/build-the-hardware.md) and
@@ -42,7 +48,7 @@ USB Serial/JTAG is connected to a computer so the serial port remains available.
 - [Design](./docs/design.md)
 - [Build the firmware](./docs/build-the-firmware.md)
 - [Build the hardware](./docs/build-the-hardware.md)
-- [Dictionary data format](./docs/digital-dict-data-format.md)
+- [Dictionary data format](./third_party/babel-digital-dict-ielts/docs/digital-dict-data-format.md)
 - [Hardware data sheets](./docs/datasheets/)
 
 ## LICENSE

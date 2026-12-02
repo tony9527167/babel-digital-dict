@@ -3,3 +3,6 @@
 
 /datasheets export-ignore
 /datasheets/** -diff linguist-generated=true
+
+/assets export-ignore
+/assets/** -diff linguist-generated=true
