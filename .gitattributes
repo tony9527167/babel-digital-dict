@@ -1,3 +1,5 @@
+* text=auto eol=lf
+
 /build export-ignore
 /build/** -diff linguist-generated=true
 
