@@ -10,7 +10,8 @@
 esp_err_t display_init(void);
 void display_idle(const power_status_t* power);
 void display_sleep(void);
-void display_lookup(const char* query, const dictionary_entry_t* const* matches, size_t count, size_t selected, size_t* first, bool cursor_visible);
+void display_lookup(const char* query, const dictionary_entry_t* const* matches, size_t count, size_t selected, size_t* first, bool cursor_visible,
+                    size_t dictionary, const size_t* counts);
 void display_lookup_cursor(const char* query, bool visible);
 
 size_t display_lookup_page_selection(const dictionary_entry_t* const* matches, size_t count, size_t selected, bool down);

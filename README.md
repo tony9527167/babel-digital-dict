@@ -20,7 +20,9 @@ Design goals:
 After [assembling the hardware](./docs/build-the-hardware.md) and
 [flashing the firmware](./docs/build-the-firmware.md):
 
-1. Type a word prefix to search the embedded IELTS dictionary.
+1. Type at least three letters to search the loaded dictionaries.
+   The first line is the keyword input; the second shows up to three dictionary
+   tabs with result counts. Press `1`–`3` to switch dictionaries.
 2. Press ENTER to see its meaning and example sentence.
 3. In DETAIL mode, press UP/DOWN to select a sense and LEFT/RIGHT to page.
 4. Press `0` to view the selected definition and examples with available Simplified
@@ -28,6 +30,10 @@ After [assembling the hardware](./docs/build-the-hardware.md) and
 5. Press BACK to return to the list, or SYSTEM to return to IDLE.
 6. After 2 minutes without a key press, any mode automatically returns to the launch
    screen (IDLE), clearing the current search.
+
+Put Compact v1 `.dddc` dictionaries in the SD card’s `dicts` folder and reboot.
+The first three valid files in filename order are loaded; filenames become tab names.
+Without a usable SD dictionary, the built-in dictionary provides `hello` and `world`.
 
 ## Hardware
 

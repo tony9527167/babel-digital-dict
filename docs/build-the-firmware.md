@@ -27,23 +27,29 @@ The Waveshare submodule supplies the display dependencies:
 ```shell
 git clone https://github.com/tony9527167/babel-digital-dict.git
 cd babel-digital-dict
-git submodule update --init --recursive
+git submodule update --init --recursive third_party/ESP32-S3-RLCD-4.2
 ```
 
-## Embedded dictionary
+## Dictionaries
 
-Generate the Compact dictionary before building, from the repository root:
+The firmware embeds `dictionaries/builtin.dddc`, containing only `hello` and
+`world`. The `third_party/babel-digital-dict-ielts` submodule is optional for
+firmware builds; no dictionary generation is required.
 
-```shell
-python3 -m pip install -r third_party/babel-digital-dict-ielts/requirements.txt
-python3 third_party/babel-digital-dict-ielts/dddf_convert.py \
-  --output third_party/babel-digital-dict-ielts/build/ielts.dddc
-```
+For additional dictionaries, generate uncompressed Compact v1 `.dddc` files
+with the optional dictionary project's `tools/dddf_convert.py`, then copy them
+to the FAT-formatted SD card's `dicts` folder. Insert the card before boot.
+The firmware loads up to three valid files in filename order, using filenames
+without extensions as tab names (up to 31 bytes). Invalid files or files whose
+indexes cannot fit in memory are skipped. The built-in dictionary is used
+when no SD dictionaries load. Card hot swapping is not supported.
 
-The build embeds this file in the application binary. Dictionary lookups read
-memory-mapped flash directly; only ten result previews are buffered in RAM.
-After regenerating the dictionary, rebuild and flash the application to ship it.
-No SD card or filesystem is required.
+Search indexes use RAM/PSRAM; up to ten matched entries per dictionary are
+read from the card into RAM on demand. The board's octal PSRAM is enabled in
+`sdkconfig.defaults`; existing configurations should enable it in menuconfig.
+LOOKUP shows keyword input on the first line and dictionary tabs on the second.
+Press `1`–`3` to select a dictionary. Counts show unique returned headwords,
+capped at ten per dictionary; list navigation and details apply to the selected tab.
 
 The board has 16 MB flash. The project uses a custom partition table with a
 single factory application of almost 8 MB; OTA updates are not configured.

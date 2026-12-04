@@ -1,17 +1,23 @@
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
 
 #include "dddf_msgpack.h"
 #include "dictionary.h"
+#include "dictionary_storage.h"
 
-extern const uint8_t dictionary_start[] asm("_binary_ielts_dddc_start");
-extern const uint8_t dictionary_end[] asm("_binary_ielts_dddc_end");
+extern const uint8_t dictionary_start[] asm("_binary_builtin_dddc_start");
+extern const uint8_t dictionary_end[] asm("_binary_builtin_dddc_end");
 
 enum { HEADER_SIZE = 40, SEARCH_RECORD_SIZE = 12, ENTRY_RECORD_SIZE = 8 };
 
 typedef struct {
+  const uint8_t* data;
+  FILE* file;
+  char name[32];
   size_t size;
   uint32_t entry_count;
   uint32_t search_count;
@@ -26,14 +32,19 @@ typedef struct {
   dictionary_entry_t entry;
   uint32_t id;
   char word[128];
+  uint8_t* owned_content;
 
 } cached_entry_t;
 
-static dictionary_state_t state;
-static cached_entry_t cache[DICTIONARY_MATCH_CAPACITY];
+static dictionary_state_t dictionaries[DICTIONARY_CAPACITY];
+static size_t dictionary_count;
+static size_t active;
+static cached_entry_t caches[DICTIONARY_CAPACITY][DICTIONARY_MATCH_CAPACITY];
+#define state dictionaries[active]
+#define cache caches[active]
 
 static uint32_t read_u32(size_t offset) {
-  const uint8_t* bytes = dictionary_start + offset;
+  const uint8_t* bytes = state.data + offset;
   return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
@@ -43,7 +54,7 @@ static bool range_within(size_t offset, size_t length, size_t begin, size_t end)
 
 static dddf_value_t search_key(uint32_t index) {
   const size_t record = state.search_directory + (size_t)index * SEARCH_RECORD_SIZE;
-  return (dddf_value_t){dictionary_start + read_u32(record), read_u32(record + 4)};
+  return (dddf_value_t){state.data + read_u32(record), read_u32(record + 4)};
 }
 
 static int compare_bytes(dddf_value_t left, dddf_value_t right) {
@@ -80,9 +91,8 @@ static bool validate_directories(void) {
   return true;
 }
 
-esp_err_t dictionary_init(void) {
-  state = (dictionary_state_t){.size = (size_t)(dictionary_end - dictionary_start)};
-  if (state.size < HEADER_SIZE || memcmp(dictionary_start, "DDDC", 4) != 0) {
+static esp_err_t validate_dictionary(void) {
+  if (state.size < HEADER_SIZE || memcmp(state.data, "DDDC", 4) != 0) {
     return ESP_ERR_INVALID_SIZE;
   }
   if (read_u32(4) != 1 || read_u32(8) != 0) {
@@ -101,9 +111,69 @@ esp_err_t dictionary_init(void) {
   }
 
   state.ready = true;
-  ESP_LOGI("dictionary", "Embedded DDDF: %lu entries, %lu search records, %u bytes", (unsigned long)state.entry_count, (unsigned long)state.search_count,
-           (unsigned)state.size);
   return ESP_OK;
+}
+
+static bool add_file(const char* path, const char* name) {
+  FILE* file = fopen(path, "rb");
+  if (file == NULL) {
+    return true;
+  }
+
+  uint8_t header[HEADER_SIZE];
+  bool valid = fseek(file, 0, SEEK_END) == 0;
+  long size = valid ? ftell(file) : -1;
+  rewind(file);
+  valid = size >= HEADER_SIZE && fread(header, 1, sizeof(header), file) == sizeof(header);
+  state = (dictionary_state_t){.data = header, .size = valid ? (size_t)size : 0, .file = file};
+  const size_t index_size = valid ? read_u32(36) : 0;
+  uint8_t* data = NULL;
+  if (index_size >= HEADER_SIZE && index_size <= state.size) {
+    data = malloc(index_size);
+  }
+  rewind(file);
+  valid = data != NULL && fread(data, 1, index_size, file) == index_size;
+  state.data = data;
+  if (!valid || validate_dictionary() != ESP_OK) {
+    ESP_LOGW("dictionary", "Skipping unreadable/invalid dictionary: %s", path);
+    free(data);
+    fclose(file);
+    state = (dictionary_state_t){0};
+    return true;
+  }
+
+  snprintf(state.name, sizeof(state.name), "%s", name);
+  ++dictionary_count;
+  active = dictionary_count;
+  return dictionary_count < DICTIONARY_CAPACITY;
+}
+
+esp_err_t dictionary_init(void) {
+  if (dictionary_count > 0) {
+    return ESP_OK;
+  }
+
+  dictionary_storage_scan(add_file);
+  active = 0;
+  if (dictionary_count == 0) {
+    state = (dictionary_state_t){.data = dictionary_start, .size = (size_t)(dictionary_end - dictionary_start), .name = "Built-in"};
+    const esp_err_t result = validate_dictionary();
+    if (result != ESP_OK) {
+      return result;
+    }
+    dictionary_count = 1;
+  }
+
+  ESP_LOGI("dictionary", "Loaded %u dictionaries", (unsigned)dictionary_count);
+  return ESP_OK;
+}
+
+size_t dictionary_get_count(void) {
+  return dictionary_count;
+}
+
+const char* dictionary_get_name(size_t index) {
+  return index < dictionary_count ? dictionaries[index].name : "";
 }
 
 static void copy_field(dddf_value_t map, const char* key, char* text, size_t capacity) {
@@ -182,8 +252,21 @@ bool dictionary_get_example_translation(const dictionary_sense_t* sense, size_t 
 
 static bool load_entry(uint32_t id, cached_entry_t* cached) {
   const size_t record = state.entry_directory + (size_t)id * ENTRY_RECORD_SIZE;
-  const dddf_value_t entry = {dictionary_start + read_u32(record), read_u32(record + 4)};
+  const size_t offset = read_u32(record);
+  const size_t size = read_u32(record + 4);
+  free(cached->owned_content);
   *cached = (cached_entry_t){.id = id};
+  const uint8_t* data = state.file == NULL ? state.data + offset : NULL;
+  if (state.file != NULL) {
+    cached->owned_content = malloc(size);
+    if (cached->owned_content == NULL || fseek(state.file, offset, SEEK_SET) != 0 || fread(cached->owned_content, 1, size, state.file) != size) {
+      free(cached->owned_content);
+      cached->owned_content = NULL;
+      return false;
+    }
+    data = cached->owned_content;
+  }
+  const dddf_value_t entry = {data, size};
   copy_field(entry, "headword", cached->word, sizeof(cached->word));
   if (cached->word[0] == '\0') {
     return false;
@@ -194,7 +277,11 @@ static bool load_entry(uint32_t id, cached_entry_t* cached) {
   return true;
 }
 
-size_t dictionary_lookup(const char* prefix, const dictionary_entry_t** matches, size_t capacity) {
+size_t dictionary_lookup(size_t index, const char* prefix, const dictionary_entry_t** matches, size_t capacity) {
+  if (index >= dictionary_count) {
+    return 0;
+  }
+  active = index;
   if (!state.ready || prefix == NULL || matches == NULL || prefix[0] == '\0') {
     return 0;
   }

@@ -19,3 +19,5 @@ sdkconfig
 TICKLESS
 XTAL
 SCLK
+sdmmc
+sdcard

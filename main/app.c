@@ -27,6 +27,7 @@ typedef struct {
   app_mode_t mode;
   char query[QUERY_CAPACITY];
   size_t length;
+  size_t dictionary;
   size_t selected;
   size_t lookup_first;
   bool cursor_visible;
@@ -67,7 +68,7 @@ static size_t lookup_matches(const app_state_t* state, const dictionary_entry_t*
     return 0;
   }
 
-  return dictionary_lookup(state->query, matches, DICTIONARY_MATCH_CAPACITY);
+  return dictionary_lookup(state->dictionary, state->query, matches, DICTIONARY_MATCH_CAPACITY);
 }
 
 static bool handle_detail_key(app_state_t* state, const key_event_t* event) {
@@ -161,6 +162,37 @@ static bool handle_popup_key(app_state_t* state, const key_event_t* event) {
   return true;
 }
 
+static bool handle_lookup_navigation(app_state_t* state, const key_event_t* event) {
+  if (event->kind == KEY_UP && state->selected > 0) {
+    --state->selected;
+    return true;
+  }
+
+  if (event->kind == KEY_LEFT || event->kind == KEY_RIGHT) {
+    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+    const size_t count = lookup_matches(state, matches);
+    const size_t selected = display_lookup_page_selection(matches, count, state->lookup_first, event->kind == KEY_RIGHT);
+    if (selected == state->selected) {
+      return false;
+    }
+
+    state->selected = selected;
+    state->lookup_first = selected;
+    return true;
+  }
+
+  if (event->kind == KEY_DOWN) {
+    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
+    const size_t count = lookup_matches(state, matches);
+    if (state->selected + 1 < count) {
+      ++state->selected;
+      return true;
+    }
+  }
+
+  return false;
+}
+
 // Return true only when the event changes visible state.
 static bool handle_key(app_state_t* state, const key_event_t* event) {
   if (state->mode == APP_MODE_POPUP) {
@@ -203,6 +235,17 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     return false;
   }
 
+  if (event->kind == KEY_DIGIT && event->letter >= '1' && event->letter <= '3') {
+    const size_t index = event->letter - '1';
+    if (index >= dictionary_get_count() || index == state->dictionary) {
+      return false;
+    }
+    state->dictionary = index;
+    state->selected = 0;
+    state->lookup_first = 0;
+    return true;
+  }
+
   if (event->kind == KEY_BACK && state->length > 0) {
     state->query[--state->length] = '\0';
     state->selected = 0;
@@ -218,34 +261,7 @@ static bool handle_key(app_state_t* state, const key_event_t* event) {
     return true;
   }
 
-  if (event->kind == KEY_UP && state->selected > 0) {
-    --state->selected;
-    return true;
-  }
-
-  if (event->kind == KEY_LEFT || event->kind == KEY_RIGHT) {
-    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
-    const size_t count = lookup_matches(state, matches);
-    const size_t selected = display_lookup_page_selection(matches, count, state->lookup_first, event->kind == KEY_RIGHT);
-    if (selected == state->selected) {
-      return false;
-    }
-
-    state->selected = selected;
-    state->lookup_first = selected;
-    return true;
-  }
-
-  if (event->kind == KEY_DOWN) {
-    const dictionary_entry_t* matches[DICTIONARY_MATCH_CAPACITY];
-    const size_t count = lookup_matches(state, matches);
-    if (state->selected + 1 < count) {
-      ++state->selected;
-      return true;
-    }
-  }
-
-  return false;
+  return handle_lookup_navigation(state, event);
 }
 
 static TickType_t wait_until(int64_t deadline) {
@@ -279,7 +295,12 @@ static void render(app_state_t* state, const power_status_t* power) {
     return;
   }
 
-  display_lookup(state->query, matches, count, state->selected, &state->lookup_first, state->cursor_visible);
+  size_t counts[DICTIONARY_CAPACITY] = {0};
+  for (size_t i = 0; i < dictionary_get_count(); ++i) {
+    const dictionary_entry_t* previews[DICTIONARY_MATCH_CAPACITY];
+    counts[i] = i == state->dictionary ? count : dictionary_lookup(i, state->query, previews, DICTIONARY_MATCH_CAPACITY);
+  }
+  display_lookup(state->query, matches, count, state->selected, &state->lookup_first, state->cursor_visible, state->dictionary, counts);
 }
 
 static bool enter_standby(void) {

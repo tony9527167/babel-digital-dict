@@ -158,11 +158,6 @@ const char* display_part_of_speech_label(const char* name) {
   return name;
 }
 
-static text_viewport_t body_viewport(bool draw, int offset) {
-  return (text_viewport_t){
-      .screen = screen, .top = display_header_layout(FONT_SM).body_top, .bottom = display_content_bottom(), .offset = offset, .draw = draw};
-}
-
 void display_draw_footer(const char* hint) {
   u8g2_SetFont(screen, FONT_XS);
   const int baseline = u8g2_GetDisplayHeight(screen) - PADDING_DEFAULT + u8g2_GetDescent(screen);
@@ -185,7 +180,8 @@ void display_draw_word(const char* word, int x, int baseline, bool selected) {
 }
 
 static int layout_lookup_entry(const dictionary_entry_t* entry, int baseline, bool selected, bool draw) {
-  text_viewport_t viewport = body_viewport(draw, 0);
+  text_viewport_t viewport = {
+      .screen = screen, .top = display_header_layout(FONT_SM).body_top + DISPLAY_LINE_HEIGHT, .bottom = display_content_bottom(), .draw = draw};
   viewport.hyphenate = true;
 
   if (draw && selected) {
@@ -237,7 +233,7 @@ size_t display_lookup_page_selection(const dictionary_entry_t* const* matches, s
     return selected;
   }
 
-  const int page_height = display_content_bottom() - display_header_layout(FONT_SM).first_baseline;
+  const int page_height = display_content_bottom() - display_header_layout(FONT_SM).first_baseline - DISPLAY_LINE_HEIGHT;
   int height = 0;
   size_t target = selected;
   while (down ? target + 1 < count : target > 0) {
@@ -290,12 +286,54 @@ void display_lookup_cursor(const char* query, bool visible) {
   u8g2_SendBuffer(screen);
 }
 
-void display_lookup(const char* query, const dictionary_entry_t* const* matches, size_t count, size_t selected, size_t* first_visible, bool cursor_visible) {
+static void dictionary_tab_label(char* label, size_t capacity, size_t index, size_t hits, int width) {
+  char name[32];
+  snprintf(name, sizeof(name), "%s", dictionary_get_name(index));
+  size_t length = strlen(name);
+  for (;;) {
+    snprintf(label, capacity, "%u-%s %u", (unsigned)index + 1, name, (unsigned)hits);
+    if (display_text_width(screen, label, FONT_XS) <= width || length == 0) {
+      return;
+    }
+    // Remove a complete UTF-8 character so the result count remains visible.
+    do {
+      --length;
+    } while (length > 0 && ((unsigned char)name[length] & 0xc0) == 0x80);
+    name[length] = '\0';
+  }
+}
+
+static void draw_dictionary_tabs(size_t selected, const size_t* counts) {
+  const int baseline = display_header_layout(FONT_SM).first_baseline;
+  const size_t count = dictionary_get_count();
+  const int width = (u8g2_GetDisplayWidth(screen) - 2 * PADDING_DEFAULT) / count;
+  for (size_t i = 0; i < count; ++i) {
+    char label[64];
+    dictionary_tab_label(label, sizeof(label), i, counts[i], width - 8);
+    const int x = PADDING_DEFAULT + i * width;
+    u8g2_SetClipWindow(screen, x, baseline - DISPLAY_LINE_HEIGHT + 1, x + width - 4, baseline + 4);
+    u8g2_SetFont(screen, FONT_XS);
+    if (i == selected) {
+      u8g2_DrawBox(screen, x, baseline - u8g2_GetAscent(screen), width - 4, u8g2_GetAscent(screen) - u8g2_GetDescent(screen) + 2);
+      u8g2_SetDrawColor(screen, COLOR_WHITE);
+    }
+    display_text_line(screen, x, baseline, label, FONT_XS);
+    u8g2_SetDrawColor(screen, COLOR_BLACK);
+    u8g2_SetMaxClipWindow(screen);
+    if (i + 1 < count) {
+      display_text_line(screen, x + width - 4, baseline, "|", FONT_XS);
+    }
+  }
+}
+
+void display_lookup(const char* query, const dictionary_entry_t* const* matches, size_t count, size_t selected, size_t* first_visible, bool cursor_visible,
+                    size_t dictionary, const size_t* counts) {
   display_begin_frame();
   draw_lookup_query(query, cursor_visible);
   u8g2_DrawHLine(screen, PADDING_DEFAULT, display_header_layout(FONT_SM).divider, u8g2_GetDisplayWidth(screen) - (PADDING_DEFAULT + PADDING_DEFAULT));
 
-  const int top = display_header_layout(FONT_SM).first_baseline;
+  draw_dictionary_tabs(dictionary, counts);
+  const int top = display_header_layout(FONT_SM).first_baseline + DISPLAY_LINE_HEIGHT;
   const int bottom = display_content_bottom();
   size_t first = selected < *first_visible ? selected : *first_visible;
   int selected_height = 0;
@@ -308,7 +346,7 @@ void display_lookup(const char* query, const dictionary_entry_t* const* matches,
 
   *first_visible = first;
   int baseline = top;
-  u8g2_SetClipWindow(screen, 0, display_header_layout(FONT_SM).body_top, u8g2_GetDisplayWidth(screen), bottom);
+  u8g2_SetClipWindow(screen, 0, display_header_layout(FONT_SM).body_top + DISPLAY_LINE_HEIGHT, u8g2_GetDisplayWidth(screen), bottom);
   for (size_t i = first; i < count; ++i) {
     const int height = layout_lookup_entry(matches[i], baseline, false, false);
     if (baseline >= bottom) {
