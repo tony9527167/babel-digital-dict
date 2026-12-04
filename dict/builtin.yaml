@@ -1,0 +1,16 @@
+language: en
+entries:
+  - headword: hello
+    parts_of_speech:
+      - part_of_speech: interjection
+        senses:
+          - definition: Used as a greeting.
+            examples:
+              - text: Hello, how are you?
+  - headword: world
+    parts_of_speech:
+      - part_of_speech: noun
+        senses:
+          - definition: The earth and all its people and places.
+            examples:
+              - text: People travel around the world.

@@ -1,3 +1,6 @@
 [submodule "third_party/ESP32-S3-RLCD-4.2"]
 	path = third_party/ESP32-S3-RLCD-4.2
 	url = https://github.com/waveshareteam/ESP32-S3-RLCD-4.2.git
+[submodule "third_party/babel-digital-dict-ielts"]
+	path = third_party/babel-digital-dict-ielts
+	url = https://github.com/tony9527167/babel-digital-dict-ielts.git

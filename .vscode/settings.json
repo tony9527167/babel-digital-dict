@@ -9,8 +9,10 @@
     "--query-driver=**",
     "--compile-commands-dir=${workspaceFolder}/build"
   ],
+  "clangd.path": "${env:IDF_TOOLS_PATH}/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd",
   "[c]": {
     "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
     "editor.formatOnSave": true
-  }
+  },
+  "idf.currentSetup": "${env:IDF_PATH}"
 }

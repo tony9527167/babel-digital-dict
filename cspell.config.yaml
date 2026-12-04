@@ -12,6 +12,7 @@ dictionaries:
   - miscellaneous
   - ee
   - esp
+  - my-dict
 dictionaryDefinitions:
   - name: miscellaneous
     path: ./dictionaries/miscellaneous.dic
@@ -19,6 +20,8 @@ dictionaryDefinitions:
     path: ./dictionaries/ee.dic
   - name: esp
     path: ./dictionaries/esp.dic
+  - name: my-dict
+    path: ./dictionaries/my-dict.dic
 
 ignorePaths:
   - cspell.config.yaml
