@@ -12,3 +12,12 @@ menuconfig
 SOFTAP
 APSTA
 gdbtarget
+atten
+helv
+usbmodem
+sdkconfig
+TICKLESS
+XTAL
+SCLK
+sdmmc
+sdcard

@@ -1,2 +1,10 @@
+* text=auto eol=lf
+
 /build export-ignore
 /build/** -diff linguist-generated=true
+
+/datasheets export-ignore
+/datasheets/** -diff linguist-generated=true
+
+/assets export-ignore
+/assets/** -diff linguist-generated=true

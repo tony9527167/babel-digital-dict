@@ -1,0 +1,25 @@
+menu "Digital dictionary board bring-up"
+
+choice DICT_POWER_SOURCE
+    prompt "Known test power source (manual; no automatic detection)"
+    default DICT_POWER_UNKNOWN
+config DICT_POWER_UNKNOWN
+    bool "Unknown"
+config DICT_POWER_USB
+    bool "USB"
+config DICT_POWER_BATTERY
+    bool "Battery only"
+endchoice
+
+choice DICT_BATTERY_PRESENCE
+    prompt "Installed battery (manual; no presence sensor)"
+    default DICT_BATTERY_UNKNOWN
+config DICT_BATTERY_UNKNOWN
+    bool "Unknown"
+config DICT_BATTERY_PRESENT
+    bool "Installed"
+config DICT_BATTERY_ABSENT
+    bool "Not installed"
+endchoice
+
+endmenu

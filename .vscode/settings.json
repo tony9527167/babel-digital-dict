@@ -1,4 +1,18 @@
 {
+  "yapf.interpreter": [
+    // "C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python310\\python.exe",
+    // "/opt/homebrew/bin/python3.14",
+  ],
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "[python]": {
+    "editor.defaultFormatter": "eeyore.yapf",
+    "editor.formatOnSave": true,
+    "editor.formatOnSaveMode": "file",
+    "editor.insertSpaces": true,
+    "editor.tabSize": 2,
+    "editor.detectIndentation": false
+  },
   "idf.flashType": "JTAG",
   "idf.openOcdConfigs": [
     "board/esp32s3-builtin.cfg"
@@ -9,8 +23,10 @@
     "--query-driver=**",
     "--compile-commands-dir=${workspaceFolder}/build"
   ],
+  "clangd.path": "${env:IDF_TOOLS_PATH}/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd",
   "[c]": {
     "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
     "editor.formatOnSave": true
-  }
+  },
+  "idf.currentSetup": "${env:IDF_PATH}"
 }

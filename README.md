@@ -1,78 +1,70 @@
 # About
 
-digital_dict: A CASIO-style offline digital dictionary.
+babel-digital-dict: A CASIO-style offline digital dictionary.
 
-Hardware
+Design goals:
 
-- [ESP32-S3-RLCD-4.2](https://docs.waveshare.net/ESP32-S3-RLCD-4.2/) development board
-- PCF8575-based 5×10 keypad
+- easy to use
+- easy to extend
+- low power consumption and responsive lookup
+- low cost
+
+## Photos
+
+<img src="assets/1-light-sleep.jpeg" alt="light sleep" width="200">
+<img src="assets/2-lookup-mode.jpeg" alt="lookup mode" width="200">
+<img src="assets/3-detail-mode.jpeg" alt="detail mode" width="200">
+<img src="assets/4-popup-mode.jpeg" alt="popup mode" width="200">
+
+<img src="assets/10-overview-back.jpg" alt="overview back" width="200">
+<img src="assets/20-overview-side.jpg" alt="overview side" width="200">
+
+## Try it
+
+After [assembling the hardware](./docs/build-the-hardware.md) and
+[flashing the firmware](./docs/build-the-firmware.md):
+
+1. Type at least three letters to search the loaded dictionaries.
+   The first line is the keyword input; the second shows up to three dictionary
+   tabs with result counts. Press `1`–`3` to switch dictionaries.
+2. Press ENTER to see its meaning and example sentence.
+3. In DETAIL mode, press UP/DOWN to select a sense and LEFT/RIGHT to page.
+4. Press `0` to view the selected definition and examples with available Simplified
+   Chinese translations. Press LEFT/RIGHT to page through the popup; press any other key to close.
+5. Press BACK to return to the list, or SYSTEM to return to IDLE.
+6. Press KEY, or wait 2 minutes without input, to enter Light-sleep from any mode.
+   Press KEY again to wake and restore the previous page. USB Serial/JTAG connections block sleep.
+
+Put Compact v1 `.dddc` dictionaries in the SD card’s `dicts` folder and reboot.
+You can also [upload dictionaries over USB](./docs/build-the-firmware.md#upload-dictionaries-over-usb)
+without removing the SD card.
+The first three valid files in filename order are loaded; filenames become tab names.
+Without a usable SD dictionary, the built-in dictionary provides `hello` and `world`.
+
+## Hardware
+
+- Waveshare [ESP32-S3-RLCD-4.2](https://docs.waveshare.net/ESP32-S3-RLCD-4.2/) development board
+- NXP PCF8575-based 5×10 keypad
 - USB Type-C cable
 
-## Build requirements
+When facing the screen with the USB port on the left, the three buttons along
+the bottom edge are, from left to right: **BOOT · PWR · KEY**.
 
-Recommended host OS versions (not minimum compatibility guarantees):
+On battery power, press **KEY** or leave the device without input for 2 minutes
+to display `SLEEPING ...` and enter Light-sleep. Release it, then press **KEY** again
+to wake and restore the previous page. The external keypad cannot wake standby.
+Standby is blocked while USB Serial/JTAG is connected to a computer so the serial
+port remains available.
 
-- macOS 15 or newer, Windows 10 or newer
-- Ubuntu 24.04 LTS (64-bit); used by CI, hosted build verification pending.
+## Documentation
 
-Required software:
+- [Design](./docs/design.md)
+- [Build the firmware](./docs/build-the-firmware.md)
+- [Build the hardware](./docs/build-the-hardware.md)
+- [Dictionary data format](./third_party/babel-digital-dict-ielts/docs/digital-dict-data-format.md)
+- [Hardware data sheets](./docs/datasheets/)
 
-- ESP-IDF v6.1.1 (the version pinned in CI), including its ESP32-S3 Xtensa toolchain and Python packages.
-- Git, Python 3.10 or newer with pip and virtual environment support, CMake 3.22 or newer, and Ninja.
-- C23 with GNU extensions (`-std=gnu23`), provided by the ESP-IDF toolchain.
+## LICENSE
 
-Use the [official ESP-IDF installation guide](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/get-started/index.html)
-to install the framework, toolchain and platform prerequisites. Activate the
-ESP-IDF shell environment before running `idf.py build`.
-
-For development checks only: Node.js 24 with npm (cspell), and clang-format 19.1.7.
-These are not required to build the firmware.
-
-Build and flash it on macOS:
-
-```shell
-source "$HOME/.espressif/tools/activate_idf_v6.1.sh"
-
-idf.py set-target esp32s3
-idf.py build
-
-# Find out the port name, it is `/dev/cu.usbserial-140` on my environemnt.
-ls -l /dev/|grep cu
-
-
-idf.py -p /dev/cu.usbserial-140 flash
-idf.py -p /dev/cu.usbserial-140 monitor
-```
-
-### Language standard
-
-Use C23 with the GNU dialect (`-std=gnu23`), matching ESP-IDF v6.1's default.
-Prefer standard C; use GNU extensions only when needed. Keep platform-specific
-code in hardware adapters, and pin the ESP-IDF version in CI for reproducible builds.
-
-## Design
-
-Only two modes. No date, time, network or other features. Keep it simple.
-
-- **IDLE:** display `Practice makes perfect.` centered in a large font.
-  Show `USB MODE` or `BATTERY MODE` and battery capacity at the top left:
-  `1%`–`100%`, or `-` for USB power without a battery. Refresh power information
-  every minute by default, configured by a constant.
-- **LOOKUP:** any `a-z` key enters lookup. Treat all letter input as lowercase.
-  List words matching the input prefix, or display `no found`. Start with 10 hardcoded demo words; load
-  dictionary data from an external SD card later.
-
-### Keypad
-
-```text
-1 2 3 4 5 6 7 8 9 0
-Q W E R T Y U I O P
-A S D F G H J K L BACK
-Z X C V B N M , . ENTER
-SHIFT SYSTEM CLEAR REVERSED SPACE REVERSED LEFT UP DOWN RIGHT
-```
-
-- SYSTEM: clear input and return to IDLE.
-- BACK: delete one character backward.
-- CLEAR: empty input.
-- UP / DOWN: move the cursor in the word list.
+This project is distributed under MIT License; see [LICENSE](./LICENSE).
+Third-party components retain their own licenses in their submodules.
